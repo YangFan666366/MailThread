@@ -31,7 +31,7 @@ MailThread（对话式邮箱）会把同一主题的往来邮件自动归并成�
 |---|---|
 | `MailThread-0.1.0-windows-x64-setup.exe` | 安装版（当前用户目录安装，免管理员权限，创建桌面/开始菜单快捷方式） |
 | `MailThread-0.1.0-windows-x64-portable.zip` | 便携版，解压后运行 `mail-desktop.exe` |
-| `对话式邮箱-使用指南.pdf`（Release 附件） | 面向普通用户的图文使用指南（另见仓库 [docs/user-guide.pdf](docs/user-guide.pdf)） |
+| `MailThread-0.1.0-user-guide-zh-CN.pdf` | 面向普通用户的图文使用指南（另见仓库 [docs/user-guide.pdf](docs/user-guide.pdf)） |
 
 首次使用注意：
 
