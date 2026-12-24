@@ -1,0 +1,32 @@
+Subject: Re: Q1 Budget review
+From: Bob Lin <bob@acme.io>
+To: Alice <alice@example.com>
+Date: Tue, 22 Dec 2026 10:30:00 +0800
+Message-ID: <demo-budget-6@acme.io>
+In-Reply-To: <demo-budget-5@example.com>
+References: <demo-budget-1@acme.io> <demo-budget-2@example.com>
+ <demo-budget-3@mail.org> <demo-budget-4@acme.io> <demo-budget-5@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="===============4758740519698445902=="
+
+--===============4758740519698445902==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+Revised budget attached — please confirm and I'll lock it in.
+
+> Looks good to me.
+
+-- 
+Bob Lin
+
+--===============4758740519698445902==
+Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="budget-final.xlsx"
+MIME-Version: 1.0
+
+UEsDBBISEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEhIS
+EhISEhISEhISEhI=
+
+--===============4758740519698445902==--

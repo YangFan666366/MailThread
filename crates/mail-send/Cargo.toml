@@ -1,0 +1,14 @@
+[package]
+name = "mail-send"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "发送侧：MIME 构建（回复/回复全部/转发/附件）与 SMTP 传输"
+
+[dependencies]
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "hostname", "native-tls"] }
+mime-core = { path = "../mime-core" }
+html-sanitize = { path = "../html-sanitize" }
+
+[dev-dependencies]
+base64 = "0.22"

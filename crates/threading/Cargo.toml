@@ -1,0 +1,11 @@
+[package]
+name = "threading"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "对话归并引擎（独立模块，对应 §6），不依赖 UI"
+
+[dependencies]
+
+[dev-dependencies]
+serde_json = "1.0.157"

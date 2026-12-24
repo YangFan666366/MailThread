@@ -1,0 +1,30 @@
+Subject: Project kickoff notes
+From: Alice Smith <alice.smith@gmail.com>
+To: bob@example.com
+Date: Mon, 21 Dec 2026 09:30:00 +0000
+Message-ID: <CAF1a2b3c4d5@mail.gmail.com>
+MIME-Version: 1.0
+Content-Type: multipart/alternative;
+ boundary="===============8310516241018309353=="
+
+--===============8310516241018309353==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+Hi Bob,
+
+The project kickoff is scheduled for Wednesday 10:00.
+Please bring the design doc.
+
+Thanks,
+Alice
+
+--===============8310516241018309353==
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+<html><body><p>Hi Bob,</p><p>The project kickoff is scheduled for <b>Wednesda=
+y 10:00</b>.</p><p>Thanks,<br>Alice</p></body></html>
+
+--===============8310516241018309353==--

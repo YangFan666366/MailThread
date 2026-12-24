@@ -1,0 +1,31 @@
+Subject: Re: Project kickoff
+From: Dave <dave@corp.cn>
+To: Alice <alice@example.com>
+Date: Tue, 22 Dec 2026 08:45:00 +0800
+Message-ID: <demo-kickoff-3@corp.cn>
+In-Reply-To: <demo-kickoff-2@example.com>
+References: <demo-kickoff-1@corp.cn> <demo-kickoff-2@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="===============1656170381415762022=="
+
+--===============1656170381415762022==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Great, thanks! Agenda attached.
+
+> Sure, I'll bring it. See you Wednesday.
+
+-- 
+Dave Chen
+Corp Ops
+
+--===============1656170381415762022==
+Content-Type: application/pdf
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="kickoff-agenda.pdf"
+MIME-Version: 1.0
+
+JVBERi0xLjQKJSBkZW1vIGFnZW5kYQolJUVPRgo=
+
+--===============1656170381415762022==--

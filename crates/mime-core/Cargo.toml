@@ -1,0 +1,13 @@
+[package]
+name = "mime-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "MIME 解析 → 归一化邮件模型（基于 mail-parser，不自造协议栈）"
+
+[dependencies]
+mail-parser = { version = "1.0.6", features = ["full_encoding"] }
+serde = { version = "1.0.230", features = ["derive"] }
+
+[dev-dependencies]
+serde_json = "1.0.157"

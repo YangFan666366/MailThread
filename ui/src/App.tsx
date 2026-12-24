@@ -1,0 +1,982 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api } from "./api";
+import type {
+  AccountInfo,
+  ComposePrefill,
+  DraftSummary,
+  DraftView,
+  MessageDetail,
+  MessageSummary,
+  SearchHit,
+  SendResult,
+  SettingsView,
+  ThreadDetail,
+  ThreadSummary,
+} from "./types";
+import { AddAccountModal } from "./AddAccountModal";
+import { ComposeModal } from "./ComposeModal";
+import { ConversationView, type ReplyKind } from "./ConversationView";
+import { TraditionalView } from "./TraditionalView";
+import { SettingsModal } from "./SettingsModal";
+import { fmtListTime, hashColor, initialOf, senderInAllowlist } from "./util";
+
+type FolderKey = "INBOX" | "Sent" | "Drafts" | "Archive" | "Trash";
+type ViewMode = "conversation" | "traditional";
+
+const FOLDERS: { key: FolderKey; label: string }[] = [
+  { key: "INBOX", label: "收件箱" },
+  { key: "Sent", label: "已发送" },
+  { key: "Drafts", label: "草稿" },
+  { key: "Archive", label: "归档" },
+  { key: "Trash", label: "垃圾箱" },
+];
+
+const FOLDER_LABEL: Record<string, string> = {
+  INBOX: "收件箱",
+  Sent: "已发送",
+  Drafts: "草稿",
+  Archive: "归档",
+  Trash: "垃圾箱",
+};
+
+const EMPTY_COMPOSE = {
+  open: false,
+  prefill: null as ComposePrefill | null,
+  replyTo: null as number | null,
+  draft: null as DraftView | null,
+};
+
+export default function App() {
+  const [accounts, setAccounts] = useState<AccountInfo[]>([]);
+  const [threads, setThreads] = useState<ThreadSummary[]>([]);
+  const [folder, setFolder] = useState<FolderKey>("INBOX");
+  const [viewMode, setViewMode] = useState<ViewMode>(() =>
+    window.localStorage.getItem("maildesk.view") === "traditional" ? "traditional" : "conversation"
+  );
+  const [selectedThreadId, setSelectedThreadId] = useState<number | null>(null);
+  const [detail, setDetail] = useState<ThreadDetail | null>(null);
+  const [msgList, setMsgList] = useState<MessageSummary[]>([]);
+  const [selectedMsgId, setSelectedMsgId] = useState<number | null>(null);
+  const [msgDetail, setMsgDetail] = useState<MessageDetail | null>(null);
+  const [msgBusy, setMsgBusy] = useState(false);
+  const [drafts, setDrafts] = useState<DraftSummary[]>([]);
+  const [settings, setSettings] = useState<SettingsView | null>(null);
+  const [search, setSearch] = useState("");
+  const [searchHits, setSearchHits] = useState<SearchHit[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [compose, setCompose] = useState(EMPTY_COMPOSE);
+  const lastThreadRef = useRef<number | null>(null);
+  const toastTimer = useRef<number | null>(null);
+
+  const activeAccount = accounts.find((a) => a.active) ?? null;
+  const searchingNow = search.trim().length > 0;
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 6000);
+  };
+
+  // 主题：根据设置写入 <html data-theme>
+  useEffect(() => {
+    const theme = settings?.theme === "dark" ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", theme);
+  }, [settings?.theme]);
+
+  const reloadAccounts = useCallback(async (): Promise<AccountInfo[]> => {
+    try {
+      const accs = await api.listAccounts();
+      setAccounts(accs);
+      return accs;
+    } catch (e) {
+      setError(String(e));
+      return [];
+    }
+  }, []);
+
+  const reloadSettings = useCallback(async (): Promise<SettingsView | null> => {
+    try {
+      const s = await api.getSettings();
+      setSettings(s);
+      return s;
+    } catch (e) {
+      setError(String(e));
+      return null;
+    }
+  }, []);
+
+  const loadThreads = useCallback(async (f: FolderKey) => {
+    try {
+      setThreads(await api.listThreads(f));
+    } catch (e) {
+      setError(String(e));
+    }
+  }, []);
+
+  const loadMessages = useCallback(async (f: FolderKey) => {
+    try {
+      setMsgList(await api.listMessages(f));
+    } catch (e) {
+      setError(String(e));
+    }
+  }, []);
+
+  const loadDrafts = useCallback(async () => {
+    try {
+      setDrafts(await api.listDrafts());
+    } catch (e) {
+      setError(String(e));
+    }
+  }, []);
+
+  const loadFolderData = useCallback(
+    async (f: FolderKey, mode: ViewMode = viewMode) => {
+      if (f === "Drafts") {
+        await loadDrafts();
+        return;
+      }
+      if (mode === "traditional") await loadMessages(f);
+      else await loadThreads(f);
+    },
+    [viewMode, loadDrafts, loadMessages, loadThreads]
+  );
+
+  useEffect(() => {
+    (async () => {
+      const accs = await reloadAccounts();
+      await reloadSettings();
+      if (accs.some((a) => a.active)) {
+        if (viewMode === "traditional") await loadMessages("INBOX");
+        else await loadThreads("INBOX");
+        await loadDrafts();
+      }
+      // 首次进入若停留在草稿文件夹（不会，默认 INBOX）
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 搜索结果（输入防抖 220ms；本地 FTS5，同时覆盖主题/正文/发件人）
+  useEffect(() => {
+    const q = search.trim();
+    if (!q) {
+      setSearchHits([]);
+      setSearching(false);
+      return;
+    }
+    setSearching(true);
+    const timer = window.setTimeout(async () => {
+      try {
+        const hits = await api.searchMessages(q, 80);
+        setSearchHits(hits);
+      } catch (e) {
+        setError(String(e));
+        setSearchHits([]);
+      } finally {
+        setSearching(false);
+      }
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [search, activeAccount?.id]);
+
+  // 自动同步（按设置频率；仅真实 IMAP 账号）
+  useEffect(() => {
+    const min = settings?.syncIntervalMin ?? 0;
+    if (!min || min <= 0 || !activeAccount || activeAccount.demo) return;
+    const accountId = activeAccount.id;
+    const timer = window.setInterval(async () => {
+      try {
+        await api.syncAccount(accountId);
+        await reloadAccounts();
+        if (folder === "Drafts") await loadDrafts();
+        else if (viewMode === "traditional") await loadMessages(folder);
+        else await loadThreads(folder);
+      } catch {
+        // 自动同步失败静默；用户可点「同步收件箱」查看错误原因
+      }
+    }, min * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [settings?.syncIntervalMin, activeAccount?.id, folder, viewMode, reloadAccounts, loadDrafts, loadMessages, loadThreads]);
+
+  const clearThreadSelection = () => {
+    setSelectedThreadId(null);
+    setDetail(null);
+  };
+  const clearMsgSelection = () => {
+    setSelectedMsgId(null);
+    setMsgDetail(null);
+  };
+
+  const selectThread = async (id: number) => {
+    lastThreadRef.current = id;
+    setSelectedThreadId(id);
+    try {
+      const d = await api.getThread(id);
+      setDetail(d);
+      // getThread 会标记已读：刷新未读计数与账号统计
+      await loadThreads(folder);
+    } catch (e) {
+      setDetail(null);
+      setError(String(e));
+    }
+  };
+
+  const selectMessage = async (id: number) => {
+    setSelectedMsgId(id);
+    setMsgBusy(true);
+    try {
+      const d = await api.getMessage(id);
+      setMsgDetail(d);
+      if (folder !== "Drafts") await loadMessages(folder);
+    } catch (e) {
+      setMsgDetail(null);
+      setError(String(e));
+    } finally {
+      setMsgBusy(false);
+    }
+  };
+
+  const changeView = async (next: ViewMode) => {
+    if (next === viewMode) return;
+    setViewMode(next);
+    window.localStorage.setItem("maildesk.view", next);
+    setError(null);
+    if (next === "traditional") {
+      const keepThread = detail?.id ?? null;
+      if (keepThread != null) lastThreadRef.current = keepThread;
+      await loadMessages(folder);
+      if (detail && detail.messages.length > 0) {
+        const last = detail.messages[detail.messages.length - 1];
+        await selectMessage(last.index);
+      } else {
+        clearMsgSelection();
+      }
+      clearThreadSelection();
+    } else {
+      const tid = msgDetail?.threadId ?? lastThreadRef.current ?? detail?.id ?? null;
+      clearMsgSelection();
+      if (folder !== "Drafts") await loadThreads(folder);
+      if (tid != null) await selectThread(tid);
+    }
+  };
+
+  const switchFolder = async (f: FolderKey) => {
+    if (f === folder) return;
+    setFolder(f);
+    setSearch("");
+    clearThreadSelection();
+    clearMsgSelection();
+    await loadFolderData(f);
+  };
+
+  const switchAccount = async (id: number) => {
+    if (activeAccount?.id === id) return;
+    clearThreadSelection();
+    clearMsgSelection();
+    try {
+      await api.switchAccount(id);
+      setError(null);
+      setFolder("INBOX");
+      setSearch("");
+      await reloadAccounts();
+      await loadFolderData("INBOX");
+      await loadDrafts();
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  const refreshAfterAccountsChanged = async () => {
+    const accs = await reloadAccounts();
+    if (!accs.some((a) => a.active)) {
+      clearThreadSelection();
+      clearMsgSelection();
+      setThreads([]);
+      setMsgList([]);
+      setDrafts([]);
+      return;
+    }
+    await loadFolderData(folder);
+  };
+
+  const onAdded = async (acc: AccountInfo, msg: string) => {
+    setModalOpen(false);
+    setError(null);
+    clearThreadSelection();
+    clearMsgSelection();
+    setFolder("INBOX");
+    setSearch("");
+    await reloadAccounts();
+    await loadFolderData("INBOX");
+    await loadDrafts();
+    showToast(`${acc.email} 添加成功。${msg}`);
+  };
+
+  const syncNow = async () => {
+    if (!activeAccount || syncing) return;
+    setSyncing(true);
+    try {
+      const res = await api.syncAccount(activeAccount.id);
+      setError(null);
+      showToast(res.message);
+      await reloadAccounts();
+      await loadFolderData(folder);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const openCompose = async (kind: "new" | ReplyKind, messageIndex?: number) => {
+    if (!activeAccount) {
+      setModalOpen(true);
+      return;
+    }
+    try {
+      const prefill = await api.composePrepare(kind, messageIndex ?? null);
+      setCompose({ open: true, prefill, replyTo: messageIndex ?? null, draft: null });
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  const openDraft = async (id: number) => {
+    if (!activeAccount) return;
+    try {
+      const d = await api.getDraft(id);
+      let prefill: ComposePrefill | null = null;
+      if (d.replyTo != null && ["reply", "replyAll", "forward"].includes(d.kind)) {
+        try {
+          prefill = await api.composePrepare(d.kind, d.replyTo);
+        } catch {
+          prefill = null;
+        }
+      }
+      setCompose({ open: true, prefill, replyTo: d.replyTo, draft: d });
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  const closeCompose = () => {
+    const wasEditingDraft = compose.draft != null;
+    setCompose(EMPTY_COMPOSE);
+    if (folder === "Drafts" || wasEditingDraft) loadDrafts();
+  };
+
+  const deleteDraftFromList = async (id: number) => {
+    if (!window.confirm("删除此草稿？")) return;
+    try {
+      await api.deleteDraft(id);
+      await loadDrafts();
+      showToast("草稿已删除");
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  const onSent = async (res: SendResult) => {
+    setCompose(EMPTY_COMPOSE);
+    setError(null);
+    showToast(
+      `已发送：${res.subject || "(无主题)"} → ${res.to.join(", ")}${
+        res.cc.length ? "；抄送 " + res.cc.join(", ") : ""
+      }`
+    );
+    await reloadAccounts();
+    await loadDrafts();
+    if (viewMode === "traditional") {
+      if (folder !== "Drafts") await loadMessages(folder);
+      if (folder !== "Drafts") await selectMessage(res.savedId);
+    } else {
+      await loadThreads(folder);
+      if (res.threadId != null) await selectThread(res.threadId);
+    }
+  };
+
+  // ---------------- 对话视图操作 ----------------
+  const toggleStar = async () => {
+    if (!detail) return;
+    try {
+      const starred = await api.toggleThreadStar(detail.id);
+      setDetail({ ...detail, starred });
+      await loadThreads(folder);
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  const archiveThread = async () => {
+    if (!detail) return;
+    try {
+      await api.archiveThread(detail.id);
+      clearThreadSelection();
+      showToast("已归档（移出收件箱）");
+      await loadThreads(folder);
+      await reloadAccounts();
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  const trashThread = async () => {
+    if (!detail) return;
+    if (!window.confirm("将此对话移入垃圾箱？（本地状态）")) return;
+    try {
+      await api.trashThread(detail.id);
+      clearThreadSelection();
+      showToast("已移入垃圾箱");
+      await loadThreads(folder);
+      await reloadAccounts();
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  const markUnread = async () => {
+    if (!detail) return;
+    try {
+      await api.setThreadRead(detail.id, false);
+      clearThreadSelection();
+      showToast("已标为未读");
+      await loadThreads(folder);
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  // ---------------- 传统视图操作 ----------------
+  const toggleMsgStar = async (id: number) => {
+    try {
+      const starred = await api.toggleMessageStar(id);
+      setMsgDetail((prev) => (prev && prev.id === id ? { ...prev, isStarred: starred } : prev));
+      setMsgList((prev) => prev.map((m) => (m.id === id ? { ...m, isStarred: starred } : m)));
+      setSelectedMsgId(id);
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  /** 把发件人加入远程图片白名单（设置级），之后该发件人的邮件默认允许远程图片 */
+  const allowSenderRemote = async (addr: string) => {
+    const a = addr.trim().toLowerCase();
+    if (!a.includes("@")) return;
+    const cur = settings?.remoteAllowSenders ?? [];
+    if (senderInAllowlist(a, cur)) {
+      showToast(`${a} 已在远程图片白名单中`);
+      return;
+    }
+    try {
+      const next = await api.updateSettings({ remoteAllowSenders: [...cur, a] });
+      setSettings(next);
+      setError(null);
+      showToast(`已允许来自 ${a} 的远程图片（可在 设置 → 邮件阅读 中移除）`);
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  const setMsgRead = async (id: number, read: boolean) => {
+    try {
+      await api.setMessageRead(id, read);
+      setMsgDetail((prev) => (prev && prev.id === id ? { ...prev, isRead: read } : prev));
+      if (folder !== "Drafts") await loadMessages(folder);
+      showToast(read ? "已标为已读" : "已标为未读");
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  const trashMsg = async (id: number) => {
+    if (!window.confirm("将这条邮件移入垃圾箱？（本地状态）")) return;
+    try {
+      await api.trashMessage(id);
+      clearMsgSelection();
+      showToast("已移入垃圾箱");
+      if (folder !== "Drafts") await loadMessages(folder);
+      await reloadAccounts();
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  const openThreadFromTraditional = async (threadId: number) => {
+    setViewMode("conversation");
+    window.localStorage.setItem("maildesk.view", "conversation");
+    clearMsgSelection();
+    await selectThread(threadId);
+  };
+
+  // ---------------- 搜索 ----------------
+  const openSearchHit = async (hit: SearchHit) => {
+    if (viewMode === "traditional") {
+      await selectMessage(hit.messageId);
+      return;
+    }
+    if (hit.threadId != null) {
+      await selectThread(hit.threadId);
+      return;
+    }
+    // 极端情况：消息尚未归属任何对话 → 用传统视图打开
+    setViewMode("traditional");
+    await selectMessage(hit.messageId);
+  };
+
+  // ---------------- 设置 ----------------
+  const openSettings = async () => {
+    await reloadSettings();
+    setSettingsOpen(true);
+  };
+
+  const onSettingsSaved = (next: SettingsView) => {
+    setSettings(next);
+    setSettingsOpen(false);
+    showToast("设置已保存");
+  };
+
+  const folderLabel = FOLDERS.find((f) => f.key === folder)?.label ?? folder;
+  const showDraftsPane = folder === "Drafts" && !searchingNow;
+
+  const renderMiddle = () => {
+    if (searchingNow) {
+      return (
+        <section className="list-col">
+          <div className="col-head">
+            <span>搜索结果 · “{search.trim()}”</span>
+            <span className="muted small">{searching ? "搜索中…" : `${searchHits.length} 条`}</span>
+          </div>
+          {searchHits.length === 0 ? (
+            <div className="empty">
+              <div>{searching ? "正在搜索本地索引…" : "没有匹配的邮件"}</div>
+              <div className="muted small">本地全文搜索覆盖主题、正文与发件人（FTS5）</div>
+            </div>
+          ) : (
+            <ul className="thread-list">
+              {searchHits.map((h) => (
+                <li
+                  key={h.messageId}
+                  className={`thread-item search-item ${selectedMsgId === h.messageId || selectedThreadId === h.threadId ? "active" : ""}`}
+                  onClick={() => openSearchHit(h)}
+                >
+                  <span className="avatar" style={{ background: hashColor(h.from || h.subject) }}>
+                    {initialOf(h.from || h.subject || "?")}
+                  </span>
+                  <div className="thread-main">
+                    <div className="thread-row1">
+                      <span className={`thread-subject ${!h.isRead ? "unread-strong" : ""}`}>
+                        {h.subject || "(无主题)"}
+                      </span>
+                      <span className="thread-time">{fmtListTime(h.dateTimestamp)}</span>
+                    </div>
+                    <div className="thread-row2">
+                      <span className="thread-snippet">{h.snippet || "（无正文摘要）"}</span>
+                    </div>
+                    <div className="thread-row3">
+                      <span className="thread-participants">{h.from || "—"}</span>
+                      <span className="folder-tag">{FOLDER_LABEL[h.folder] ?? h.folder}</span>
+                      {h.isStarred && <span className="star">★</span>}
+                      {!h.isRead && <span className="unread">未读</span>}
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      );
+    }
+
+    if (folder === "Drafts") {
+      return (
+        <section className="list-col">
+          <div className="col-head">
+            <span>草稿列表</span>
+            <span className="muted small">{drafts.length} 条</span>
+          </div>
+          {drafts.length === 0 ? (
+            <div className="empty">
+              <div>草稿箱暂无草稿</div>
+              <div className="muted small">在「写邮件 / 回复」弹窗点「保存草稿」，即可稍后续写</div>
+            </div>
+          ) : (
+            <ul className="thread-list">
+              {drafts.map((d) => (
+                <li key={d.id} className="thread-item draft-item" onClick={() => openDraft(d.id)}>
+                  <span className="avatar draft-avatar">稿</span>
+                  <div className="thread-main">
+                    <div className="thread-row1">
+                      <span className="thread-subject">{d.subject || "(无主题)"}</span>
+                      <span className="thread-time">{fmtListTime(d.updatedAt)}</span>
+                    </div>
+                    <div className="thread-row2">
+                      <span className="thread-snippet">{d.snippet || "（空白草稿）"}</span>
+                      {d.attachmentCount > 0 && <span className="count-badge">{d.attachmentCount} 附件</span>}
+                    </div>
+                    <div className="thread-row3">
+                      <span className="thread-participants">
+                        收件人：{d.to.join(", ") || "（未填写）"}
+                        {d.cc.length > 0 ? ` · 抄送 ${d.cc.join(", ")}` : ""}
+                      </span>
+                      <button
+                        className="link-btn danger-link"
+                        title="删除草稿"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          deleteDraftFromList(d.id);
+                        }}
+                      >
+                        删除
+                      </button>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      );
+    }
+
+    if (viewMode === "traditional") {
+      return (
+        <section className="list-col">
+          <div className="col-head">
+            <span>邮件列表 · {folderLabel}</span>
+            <span className="muted small">{msgList.length} 封</span>
+          </div>
+          {msgList.length === 0 ? (
+            <div className="empty">
+              <div>{folderLabel}暂无邮件</div>
+              {accounts.length === 0 && (
+                <div className="muted small">添加邮箱账号后即可开始使用</div>
+              )}
+            </div>
+          ) : (
+            <ul className="thread-list">
+              {msgList.map((m) => (
+                <li
+                  key={m.id}
+                  className={`thread-item msg-item ${selectedMsgId === m.id ? "active" : ""} ${m.isRead ? "" : "is-unread"}`}
+                  onClick={() => selectMessage(m.id)}
+                >
+                  <span
+                    className="avatar"
+                    style={{ background: hashColor(m.isMe ? "我" : m.fromAddress || m.subject) }}
+                  >
+                    {initialOf(m.isMe ? "我" : m.fromAddress || m.subject)}
+                  </span>
+                  <div className="thread-main">
+                    <div className="thread-row1">
+                      <span className="thread-subject">
+                        {m.isMe ? "我" : m.fromName?.trim() || m.fromAddress || "（未知发件人）"}
+                      </span>
+                      <span className="thread-time">{fmtListTime(m.dateTimestamp)}</span>
+                    </div>
+                    <div className="thread-row2">
+                      <span className={`thread-snippet msg-subject-line ${m.isRead ? "" : "unread-strong"}`}>
+                        {m.subject || "(无主题)"}
+                      </span>
+                    </div>
+                    <div className="thread-row3">
+                      <span className="thread-snippet">{m.snippet || "（无正文摘要）"}</span>
+                      {m.hasAttachments && <span className="mini-pill">附件</span>}
+                      {m.isStarred && <span className="star">★</span>}
+                      {!m.isRead && <span className="unread">未读</span>}
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      );
+    }
+
+    return (
+      <section className="list-col">
+        <div className="col-head">
+          <span>对话列表 · {folderLabel}</span>
+          <span className="muted small">{threads.length} 条</span>
+        </div>
+        {threads.length === 0 ? (
+          <div className="empty">
+            <div>{folderLabel}暂无对话</div>
+            {accounts.length === 0 && (
+              <div className="muted small">添加邮箱账号后即可开始使用</div>
+            )}
+          </div>
+        ) : (
+          <ul className="thread-list">
+            {threads.map((t) => (
+              <li
+                key={t.id}
+                className={`thread-item ${selectedThreadId === t.id ? "active" : ""}`}
+                onClick={() => selectThread(t.id)}
+              >
+                <span
+                  className="avatar"
+                  style={{ background: hashColor(t.participants[0] ?? t.subject) }}
+                >
+                  {initialOf(t.participants[0] ?? t.subject)}
+                </span>
+                <div className="thread-main">
+                  <div className="thread-row1">
+                    <span className={`thread-subject ${t.unreadCount > 0 ? "unread-strong" : ""}`}>
+                      {t.subject || "(无主题)"}
+                    </span>
+                    <span className="thread-time">{fmtListTime(t.latest)}</span>
+                  </div>
+                  <div className="thread-row2">
+                    <span className="thread-snippet">{t.snippet || "（无正文摘要）"}</span>
+                    {t.messageCount > 0 && <span className="count-badge">{t.messageCount}</span>}
+                  </div>
+                  <div className="thread-row3">
+                    <span className="thread-participants">
+                      {t.participants
+                        .slice(0, 3)
+                        .map((p) => p.split("@")[0])
+                        .join(" · ")}
+                      {t.participants.length > 3 ? " …" : ""}
+                    </span>
+                    {t.starred && <span className="star">★</span>}
+                    {t.unreadCount > 0 && <span className="unread">{t.unreadCount}</span>}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    );
+  };
+
+  const renderRight = () => {
+    if (showDraftsPane) {
+      return (
+        <section className="conv-col empty-col">
+          <div className="empty big">
+            <div className="empty-glyph">✎</div>
+            <div>草稿保存在本地，发送成功后自动移除</div>
+            <div className="muted small">
+              点击左侧草稿继续撰写；或点击右上角「写邮件」开始新邮件
+            </div>
+          </div>
+        </section>
+      );
+    }
+    if (accounts.length === 0) {
+      return (
+        <section className="conv-col empty-col">
+          <div className="welcome">
+            <div className="empty-glyph">✉</div>
+            <h2>像看聊天记录一样读邮件</h2>
+            <p className="muted">
+              对话式邮箱把邮件往来还原成聊天式时间线，自动剥离引用、签名与免责声明。
+            </p>
+            <div className="welcome-actions">
+              <button className="btn btn-primary" onClick={() => setModalOpen(true)}>
+                ＋ 添加邮箱账号
+              </button>
+            </div>
+            <p className="muted small">
+              支持 QQ / 163 / Gmail / Outlook 等常见邮箱；邮件缓存在本机，凭据经系统加密保存，
+              HTML 正文在禁用脚本的沙箱中安全渲染。
+            </p>
+          </div>
+        </section>
+      );
+    }
+    if (viewMode === "traditional") {
+      return (
+        <TraditionalView
+          detail={msgDetail}
+          busy={msgBusy}
+          defaultAllowRemote={
+            settings?.remoteImages === "allow" ||
+            (!!msgDetail && senderInAllowlist(msgDetail.fromAddress, settings?.remoteAllowSenders))
+          }
+          onAllowSender={allowSenderRemote}
+          onReply={(kind, id) => openCompose(kind, id)}
+          onToggleStar={toggleMsgStar}
+          onSetRead={setMsgRead}
+          onTrash={trashMsg}
+          onOpenThread={openThreadFromTraditional}
+        />
+      );
+    }
+    return (
+      <ConversationView
+        detail={detail}
+        onReply={(kind, msg) => openCompose(kind, msg.index)}
+        onToggleStar={toggleStar}
+        onArchive={archiveThread}
+        onTrash={trashThread}
+        onMarkUnread={markUnread}
+        remoteImages={settings?.remoteImages ?? "block"}
+        remoteAllowSenders={settings?.remoteAllowSenders ?? []}
+        onAllowSender={allowSenderRemote}
+      />
+    );
+  };
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <div className="brand">
+          <span className="brand-mark">✉</span>
+          <span className="brand-name">对话式邮箱</span>
+          <span className="stage-pill">0.1.0 测试版</span>
+        </div>
+        <div className="topbar-actions">
+          <div className="seg" title="对话视图 ↔ 传统视图（共享同一份本地数据）">
+            <button
+              className={`seg-btn ${viewMode === "conversation" ? "active" : ""}`}
+              onClick={() => changeView("conversation")}
+            >
+              对话视图
+            </button>
+            <button
+              className={`seg-btn ${viewMode === "traditional" ? "active" : ""}`}
+              onClick={() => changeView("traditional")}
+            >
+              传统视图
+            </button>
+          </div>
+          <button className="btn btn-primary" onClick={() => openCompose("new")} title="写新邮件">
+            写邮件
+          </button>
+          <button className="btn" onClick={openSettings} title="设置（外观 / 远程图片 / 同步频率 / 签名 / 账号 / 存储 / 关于）">
+            设置
+          </button>
+        </div>
+      </header>
+
+      <div className="main">
+        <aside className="sidebar">
+          <div className="side-section">
+            <div className="side-title">账号</div>
+            {accounts.length === 0 && <div className="hint">还没有账号</div>}
+            <ul className="account-list">
+              {accounts.map((a) => (
+                <li
+                  key={a.id}
+                  className={`account-item ${a.active ? "active" : ""}`}
+                  onClick={() => switchAccount(a.id)}
+                  title={a.active ? "当前账号" : "点击切换账号"}
+                >
+                  <span className="avatar sm" style={{ background: hashColor(a.email) }}>
+                    {initialOf(a.email)}
+                  </span>
+                  <span className="account-meta">
+                    <span className="account-email">{a.email}</span>
+                    <span className="account-sub">
+                      {a.provider}
+                      {a.authKind === "oauth2" ? " · OAuth2" : ""}
+                      {a.demo ? " · 演示" : ""} · {a.threadCount} 对话
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <button className="btn btn-block" onClick={() => setModalOpen(true)}>
+              ＋ 添加账号
+            </button>
+            {activeAccount && (
+              <button
+                className="btn btn-block btn-sm"
+                onClick={syncNow}
+                disabled={syncing || activeAccount.demo}
+                title={
+                  activeAccount.demo
+                    ? "演示账号没有 IMAP 服务器，不能同步"
+                    : "增量同步收件箱：只拉取新邮件并同步远端删除（首次同步建立水位，取最近 30 封；也按设置的频率自动同步）"
+                }
+              >
+                {syncing ? "同步中…" : "⟳ 同步收件箱"}
+              </button>
+            )}
+          </div>
+
+          <div className="side-section">
+            <div className="side-title">文件夹</div>
+            <ul className="folder-list">
+              {FOLDERS.map((f) => (
+                <li
+                  key={f.key}
+                  className={`folder-item ${folder === f.key ? "active" : ""}`}
+                  onClick={() => switchFolder(f.key)}
+                  title={`查看${f.label}`}
+                >
+                  <span className="folder-dot" />
+                  {f.label}
+                  {f.key === "INBOX" && activeAccount && (
+                    <span className="count">{activeAccount.threadCount}</span>
+                  )}
+                  {f.key === "Drafts" && drafts.length > 0 && (
+                    <span className="count">{drafts.length}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="side-section">
+            <div className="side-title">搜索</div>
+            <input
+              className="search-input"
+              placeholder="搜索主题 / 正文 / 发件人…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <div className="hint">
+              本地全文搜索：SQLite FTS5（覆盖所有文件夹；1 万封内 &lt; 1 秒）
+            </div>
+          </div>
+        </aside>
+
+        {renderMiddle()}
+
+        {renderRight()}
+      </div>
+
+      {error && (
+        <div className="banner error" onClick={() => setError(null)} title="点击关闭">
+          {error}
+        </div>
+      )}
+      {toast && <div className="banner toast">{toast}</div>}
+
+      <AddAccountModal open={modalOpen} onClose={() => setModalOpen(false)} onAdded={onAdded} />
+      <ComposeModal
+        open={compose.open}
+        prefill={compose.prefill}
+        replyTo={compose.replyTo}
+        draft={compose.draft}
+        signature={settings?.signature ?? ""}
+        account={activeAccount}
+        onClose={closeCompose}
+        onSent={onSent}
+        onDraftChanged={() => {
+          if (folder === "Drafts") loadDrafts();
+        }}
+      />
+      <SettingsModal
+        open={settingsOpen}
+        settings={settings}
+        accounts={accounts}
+        onClose={() => setSettingsOpen(false)}
+        onSaved={onSettingsSaved}
+        onAccountsChanged={async () => {
+          clearThreadSelection();
+          clearMsgSelection();
+          await refreshAfterAccountsChanged();
+        }}
+      />
+    </div>
+  );
+}

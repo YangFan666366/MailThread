@@ -1,0 +1,329 @@
+export interface AccountInfo {
+  id: number;
+  email: string;
+  displayName: string;
+  provider: string;
+  imapHost: string;
+  imapPort: number;
+  smtpHost: string;
+  smtpPort: number;
+  tls: boolean;
+  smtpTls: boolean;
+  smtpPlain: boolean;
+  authKind: string;
+  demo: boolean;
+  active: boolean;
+  hasSecret: boolean;
+  messageCount: number;
+  threadCount: number;
+}
+
+export interface ProviderInfo {
+  provider: string;
+  imapHost: string;
+  imapPort: number;
+  smtpHost: string;
+  smtpPort: number;
+  tls: boolean;
+  oauthSupported: boolean;
+  oauthAuthEndpoint: string;
+  oauthTokenEndpoint: string;
+  oauthScopes: string;
+  oauthExtraParams: string;
+}
+
+export interface ThreadSummary {
+  id: number;
+  subject: string;
+  participants: string[];
+  latest: number | null;
+  earliest: number | null;
+  messageCount: number;
+  latestFrom: string;
+  snippet: string;
+  unreadCount: number;
+  starred: boolean;
+}
+
+export interface AttachmentView {
+  index: number;
+  filename: string | null;
+  contentType: string;
+  size: number;
+  isInline: boolean;
+  contentId: string | null;
+}
+
+export interface MessageView {
+  /** 消息 rowid（回复/转发/取附件时回传） */
+  index: number;
+  messageId: string | null;
+  subject: string | null;
+  fromName: string | null;
+  fromAddress: string;
+  to: string[];
+  cc: string[];
+  date: string | null;
+  dateTimestamp: number | null;
+  folder: string;
+  bodyNew: string;
+  bodyQuoted: string;
+  hasQuoted: boolean;
+  bodyTextRaw: string;
+  htmlBlocked: string | null;
+  htmlRemote: string | null;
+  attachments: AttachmentView[];
+  isMe: boolean;
+}
+
+export interface ThreadDetail {
+  id: number;
+  subject: string;
+  participants: string[];
+  messageCount: number;
+  earliest: number | null;
+  latest: number | null;
+  starred: boolean;
+  messages: MessageView[];
+}
+
+export interface AttachmentPayload {
+  filename: string | null;
+  contentType: string;
+  base64: string;
+}
+
+export interface AddAccountInput {
+  email: string;
+  password: string;
+  displayName?: string;
+  imapHost?: string;
+  imapPort?: number;
+  tls?: boolean;
+  smtpHost?: string;
+  smtpPort?: number;
+}
+
+export interface ComposePrefill {
+  kind: "new" | "reply" | "replyAll" | "forward" | string;
+  to: string[];
+  cc: string[];
+  subject: string;
+  quotedText: string;
+  inReplyTo: string | null;
+  references: string[];
+  originalFrom: string;
+  originalDate: string | null;
+  originalBody: string;
+  /** 转发时预填的原邮件附件 */
+  attachments: ComposeAttachmentInput[];
+}
+
+export interface ComposeAttachmentInput {
+  filename: string;
+  contentType: string;
+  base64: string;
+}
+
+export interface SendInput {
+  accountId: number | null;
+  kind: string;
+  to: string[];
+  cc: string[];
+  bcc: string[];
+  subject: string;
+  body: string;
+  replyTo: number | null;
+  attachments: ComposeAttachmentInput[];
+  draftId?: number | null;
+}
+
+export interface SendResult {
+  savedId: number;
+  threadId: number | null;
+  messageId: string;
+  to: string[];
+  cc: string[];
+  subject: string;
+}
+
+export interface OAuthStartParams {
+  authEndpoint: string;
+  tokenEndpoint: string;
+  clientId: string;
+  clientSecret: string | null;
+  scopes: string;
+  extraParams: string | null;
+}
+
+export interface OAuthStartResult {
+  state: string;
+  authUrl: string;
+  redirectUri: string;
+}
+
+export interface OAuthPollResult {
+  status: "pending" | "ready" | "error" | string;
+  error: string | null;
+}
+
+export interface TokenSet {
+  accessToken: string;
+  refreshToken: string | null;
+  expiresIn: number | null;
+  tokenType: string | null;
+  scope: string | null;
+  expiresAt: number | null;
+}
+
+export interface OAuthTokensInput {
+  accessToken: string;
+  refreshToken: string | null;
+  expiresAt: number | null;
+  tokenEndpoint: string;
+  clientId: string;
+  clientSecret: string | null;
+}
+
+export interface AddAccountOAuthInput {
+  email: string;
+  displayName: string | null;
+  tokens: OAuthTokensInput;
+  imapHost: string | null;
+  imapPort: number | null;
+  tls: boolean;
+}
+
+// ---------------------------- S3 ----------------------------
+
+export interface SearchHit {
+  messageId: number;
+  threadId: number | null;
+  subject: string;
+  from: string;
+  snippet: string;
+  folder: string;
+  dateTimestamp: number | null;
+  isRead: boolean;
+  isStarred: boolean;
+}
+
+export interface MessageSummary {
+  id: number;
+  threadId: number | null;
+  subject: string;
+  fromName: string | null;
+  fromAddress: string;
+  to: string[];
+  date: string | null;
+  dateTimestamp: number | null;
+  folder: string;
+  snippet: string;
+  isRead: boolean;
+  isStarred: boolean;
+  hasAttachments: boolean;
+  isMe: boolean;
+}
+
+export interface MessageDetail {
+  id: number;
+  threadId: number | null;
+  messageId: string | null;
+  subject: string | null;
+  fromName: string | null;
+  fromAddress: string;
+  fromDisplay: string;
+  to: string[];
+  cc: string[];
+  bcc: string[];
+  date: string | null;
+  dateTimestamp: number | null;
+  folder: string;
+  isRead: boolean;
+  isStarred: boolean;
+  isMe: boolean;
+  bodyText: string;
+  htmlBlocked: string | null;
+  htmlRemote: string | null;
+  attachments: AttachmentView[];
+  hasQuoted: boolean;
+}
+
+export interface SettingsView {
+  theme: "light" | "dark" | string;
+  remoteImages: "block" | "allow" | string;
+  syncIntervalMin: number;
+  signature: string;
+  /** 允许加载远程图片的发件人白名单（完整地址 / @域名 / 域名） */
+  remoteAllowSenders: string[];
+  dataDir: string;
+  dbPath: string;
+  dbSizeBytes: number;
+  logPath: string;
+  version: string;
+  license: string;
+  githubUrl: string;
+}
+
+export interface SettingsPatch {
+  theme?: "light" | "dark";
+  remoteImages?: "block" | "allow";
+  syncIntervalMin?: number;
+  signature?: string;
+  remoteAllowSenders?: string[];
+}
+
+export interface DraftAttachment {
+  filename: string;
+  contentType: string;
+  base64: string;
+}
+
+export interface DraftView {
+  id: number;
+  kind: string;
+  replyTo: number | null;
+  to: string[];
+  cc: string[];
+  bcc: string[];
+  subject: string;
+  body: string;
+  attachments: DraftAttachment[];
+  updatedAt: number;
+}
+
+export interface DraftSummary {
+  id: number;
+  kind: string;
+  replyTo: number | null;
+  to: string[];
+  cc: string[];
+  subject: string;
+  snippet: string;
+  attachmentCount: number;
+  updatedAt: number;
+}
+
+export interface DraftInput {
+  id?: number | null;
+  kind: string;
+  replyTo?: number | null;
+  to: string[];
+  cc: string[];
+  bcc: string[];
+  subject: string;
+  body: string;
+  attachments: ComposeAttachmentInput[];
+}
+
+export interface SyncResult {
+  fetched: number;
+  added: number;
+  /** 远端已删除（或 UIDVALIDITY 重置清空）而本地移除的条数 */
+  removed: number;
+  /** 是否因 UIDVALIDITY 变化重置重建 */
+  reset: boolean;
+  messageCount: number;
+  threadCount: number;
+  message: string;
+}

@@ -1,0 +1,136 @@
+# 对话式邮箱 MailThread
+
+[![CI](https://github.com/YangFan666366/MailThread/actions/workflows/ci.yml/badge.svg)](https://github.com/YangFan666366/MailThread/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/YangFan666366/MailThread?display_name=tag&sort=semver)](https://github.com/YangFan666366/MailThread/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+> 一个本地优先的开源桌面邮件客户端：把邮件往来还原成聊天式的上下文时间线，像看聊天记录一样读邮件。
+
+MailThread（对话式邮箱）会把同一主题的往来邮件自动归并成一个「对话」，按时间从上到下排列成聊天气泡，并自动剥离重复引用的旧内容、签名和免责声明，只留下每封邮件真正新说的内容。支持完整 HTML 图文邮件（保留邮件自带 CSS / 表格 / 排版）、沙箱安全渲染、默认阻止远程图片，所有数据只保存在本机。
+
+![主界面](docs/screenshots/conversation.png)
+
+## 功能特性
+
+- **对话视图**：同一话题的邮件自动归并为对话；自动剥离引用、签名与免责声明，可展开查看被剥离原文；每条消息可在「纯文本（去引用）」与「图文显示」间切换。
+- **HTML 图文渲染与全屏阅读**：保留邮件自带 CSS、表格、图片；`srcdoc` 沙箱 iframe + CSP 双重防线、禁用脚本；点气泡预览即可像社交媒体看图一样全屏阅读完整邮件。
+- **远程图片默认阻止**：防止追踪像素；可逐封「加载远程图片」、「始终允许此发件人」或调整全局策略。
+- **传统视图**：邮件列表 + 阅读区，与对话视图共享同一份本地数据。
+- **撰写与发送**：新邮件、回复、回复全部、转发、附件；支持 SMTP（密码 / 授权码 / XOAUTH2）；发送成功自动存入「已发送」并归并回对应对话。
+- **草稿**：手动保存 + 自动保存，支持草稿附件（文件存储），发送成功后自动移除。
+- **本地全文搜索**：SQLite FTS5（trigram），短查询自动回退 `LIKE`。
+- **组织与整理**：星标、已读/未读、归档、删除（垃圾箱）、多账号切换。
+- **真增量同步**：记录收件箱 `UIDVALIDITY` 与 UID 水位，只拉新邮件；远端删除自动对账；`UIDVALIDITY` 变化自动重建。
+- **安全与隐私**：凭据与 OAuth2 令牌使用 Windows DPAPI 加密保存在本机；无遥测、无云同步、无上传。
+
+## 下载与安装
+
+前往 [Releases](https://github.com/YangFan666366/MailThread/releases) 下载（当前版本 `v0.1.0`，Windows x64）：
+
+| 文件 | 说明 |
+|---|---|
+| `MailThread-0.1.0-windows-x64-setup.exe` | 安装版（当前用户目录安装，免管理员权限，创建桌面/开始菜单快捷方式） |
+| `MailThread-0.1.0-windows-x64-portable.zip` | 便携版，解压后运行 `mail-desktop.exe` |
+| `对话式邮箱-使用指南.pdf`（Release 附件） | 面向普通用户的图文使用指南（另见仓库 [docs/user-guide.pdf](docs/user-guide.pdf)） |
+
+首次使用注意：
+
+1. 需要 **Microsoft Edge WebView2 Runtime**（Windows 11 通常已自带；Windows 10 若缺失可安装微软官方 Evergreen Runtime）。
+2. 当前安装包未做代码签名，Windows SmartScreen 可能提示「未知发布者」，点「更多信息 → 仍要运行」即可。
+3. 添加 QQ / 163 邮箱时，密码栏需填写网页邮箱设置中开启 IMAP/SMTP 后生成的 **授权码**（不是登录密码）；Gmail / Outlook 建议使用 OAuth2 或应用专用密码。详见 [使用指南](docs/user-guide.pdf)。
+
+其他截图：
+
+| 欢迎页 | 添加邮箱账号 |
+|---|---|
+| ![欢迎页](docs/screenshots/welcome.png) | ![添加账号](docs/screenshots/add-account.png) |
+
+## 技术栈与架构
+
+- **桌面壳**：Tauri 2（WebView2） + React 18 / TypeScript / Vite
+- **后端**：Rust（stable），SQLite（`rusqlite` bundled，FTS5）
+- **邮件协议**：`mail-parser`（MIME 解析）、`imap`（IMAP 增量同步）、`lettre`（SMTP 发送）、`ureq`（OAuth2）
+- **安全**：自研 HTML 白名单清洗、CSS 声明级过滤、Windows DPAPI 凭据加密
+
+| 目录 | 说明 |
+|---|---|
+| `crates/mime-core` | MIME 解析 → 归一化 `Message` 模型 |
+| `crates/threading` | 对话归并引擎（独立 crate + 回归语料） |
+| `crates/quoting` | 引用 / 签名 / 免责声明剥离（独立 crate + 语料） |
+| `crates/html-sanitize` | HTML 白名单清洗、CSS 过滤、CSP 文档、HTML→纯文本 |
+| `crates/storage` | SQLite 持久化、FTS5、DPAPI 加密、草稿与附件文件存储 |
+| `crates/mail-send` | 回复/转发/附件 MIME 构建 + SMTP / XOAUTH2 |
+| `crates/oauth2` | OAuth2 授权码 + PKCE S256、token 交换与刷新 |
+| `src-tauri` | Tauri 命令层、IMAP 同步、窗口/外链安全处理 |
+| `ui` | React + TypeScript 前端（对话视图 / 传统视图 / 撰写 / 设置） |
+| `tools` | mock IMAP / SMTP / OAuth2 服务器、`fetch-mail` CLI、构建辅助 |
+| `fixtures` | 回归语料（20 封多来源邮件、100 段归并语料、61 例引用语料等） |
+| `packaging` | NSIS 安装包脚本 |
+
+详细设计见 [docs/architecture.md](docs/architecture.md)。
+
+## 从源码构建
+
+环境要求（Windows 10/11 x64）：Rust stable（推荐默认 MSVC 工具链）、Node.js 20+、npm、WebView2 Runtime。
+
+```bash
+# 1. 构建前端
+cd ui
+npm install
+npm run build        # tsc + vite → ui/dist
+
+# 2. 运行测试（共 105 项）
+cd ..
+cargo test --workspace
+
+# 3. 构建桌面程序
+cargo build --release -p mail-desktop
+```
+
+说明：
+
+- 运行 / 打包桌面端时，`WebView2Loader.dll` 需与 `mail-desktop.exe` 同目录（可以从 cargo 注册表 `webview2-com-sys-*/x64/WebView2Loader.dll` 复制，或使用 `packaging/installer.nsi` 通过 NSIS 3.x 生成安装包）。
+- 本项目在开发环境中曾使用自定义 `x86_64-pc-windows-gnullvm` 工具链配置（不随仓库发布，`.cargo/config.toml` 已忽略）；常规 MSVC 工具链无需任何专用配置即可构建。
+
+## 测试
+
+全工作区共 **105** 项 Rust 测试：
+
+| crate | 测试数 | 覆盖重点 |
+|---|---:| ---|
+| `mime-core` | 5 | 20 封多来源 `.eml` 解析（编码、附件、内嵌图、Reply-To） |
+| `threading` | 15 | 归并规则、100 段语料、合并转发 |
+| `quoting` | 13 | 61 例多语言引用/签名/免责声明剥离语料 |
+| `html-sanitize` | 15 | XSS、危险协议、CSS 过滤、远程图片策略、CSP、实体 |
+| `storage` | 19 | SQLite、FTS5、DPAPI、UID 水位、草稿附件文件化、旧库迁移 |
+| `mail-send` | 13 | 回复/回复全部/转发、附件上限、SMTP、XOAUTH2 |
+| `oauth2` | 5 | PKCE S256、token 交换与刷新 |
+| `mail-desktop` | 20 | 命令层、演示语料归并、增量同步（mock IMAP）、HTML 文档生成 |
+
+CI 在 Windows 上运行核心 crate 测试与前端构建；界面通过 WebView2 远程调试（CDP）进行端到端验证，并使用 `tools/` 下的 mock 服务器覆盖真实收发流程。
+
+## 安全与隐私
+
+- **本地优先**：所有邮件、附件、草稿、账号与设置保存在 `%APPDATA%\app.mailthread.desktop`，不上传服务器、无遥测。
+- **凭据保护**：密码 / 授权码 / OAuth2 令牌使用 Windows DPAPI 加密后存入本地 SQLite，仅当前 Windows 用户可解密。
+- **邮件内容安全**：HTML 入库展示前经白名单清洗（移除脚本、事件属性、危险协议等），CSS 逐声明过滤，并在禁用脚本的沙箱 iframe 中渲染；远程图片默认阻止。
+- **外链安全**：邮件内链接经协议校验后交给系统默认浏览器打开，不在应用内加载网页。
+
+漏洞或安全问题请通过 [SECURITY.md](SECURITY.md) 方式私下反馈，不要直接公开 Issue 附带真实邮件内容或凭据。
+
+## 已知限制（v0.1.0 测试版）
+
+- 已读/未读、星标、归档、删除目前**只修改本地状态**，不回写 IMAP 服务器，也不同步其它客户端的标志变化。
+- 同步范围仅「收件箱」（首次基线取最近 30 封，之后增量）；暂不支持「加载更早」分页与 Sent/自定义文件夹同步（发出的邮件保存在本地「已发送」）。
+- 邮件中 `cid:` 内嵌图片暂显示占位；CSS 变量、动画、`@font-face` 外链字体不保留。
+- 附件经前端 ↔ 后端以 base64 传递，建议单封总大小 ≤ 25MB。
+- 暂未提供自动更新与代码签名。
+- HTML 清洗器为自研白名单实现（非完整 HTML5 解析器），欢迎安全审计与 fuzz。
+
+## 参与贡献
+
+欢迎提交 Issue / PR，详见 [CONTRIBUTING.md](CONTRIBUTING.md)。核心模块（`threading`、`quoting`）要求附带语料与测试。
+
+## 许可证
+
+[MIT](LICENSE) © 2026 MailThread contributors

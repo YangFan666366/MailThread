@@ -1,0 +1,42 @@
+Content-Type: multipart/related;
+ boundary="===============1454687028149139554=="
+MIME-Version: 1.0
+Subject: =?utf-8?b?5bim5YaF5bWM5Zu+54mH55qE6YKu5Lu2?=
+From: =?utf-8?b?6K6+6K6h6YOo?= <design@example.com>
+To: client@example.com
+Date: Mon, 21 Dec 2026 13:37:34 -0000
+Message-ID: <design-20261221@example.com>
+
+--===============1454687028149139554==
+Content-Type: multipart/alternative;
+ boundary="===============4412933663601411270=="
+MIME-Version: 1.0
+
+--===============4412933663601411270==
+Content-Type: text/plain; charset="utf-8"
+MIME-Version: 1.0
+Content-Transfer-Encoding: base64
+
+6K+35p+l55yL6K6+6K6h56i/44CC
+
+--===============4412933663601411270==
+Content-Type: text/html; charset="utf-8"
+MIME-Version: 1.0
+Content-Transfer-Encoding: base64
+
+PGh0bWw+PGJvZHk+PHA+6K6+6K6h56i/5aaC5LiL77yaPC9wPjxpbWcgc3JjPSJjaWQ6bG9nb0Bl
+eGFtcGxlLmNvbSI+PC9ib2R5PjwvaHRtbD4=
+
+--===============4412933663601411270==--
+
+--===============1454687028149139554==
+Content-Type: image/png
+MIME-Version: 1.0
+Content-Transfer-Encoding: base64
+Content-ID: <logo@example.com>
+Content-Disposition: inline; filename="logo.png"
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8//8/AwAFAAGl9kVA
+AAAAAElFTkSuQmCC
+
+--===============1454687028149139554==--

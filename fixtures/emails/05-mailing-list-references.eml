@@ -1,0 +1,19 @@
+Subject: [dev-list] Re: Patch review
+From: Carol Dev <carol@lists.example.org>
+To: dev-list@lists.example.org
+Date: Mon, 21 Dec 2026 11:20:00 +0000
+Message-ID: <msg-003@lists.example.org>
+In-Reply-To: <msg-002@lists.example.org>
+References: <msg-001@lists.example.org> <msg-002@lists.example.org>
+List-Id: Dev List <dev-list.lists.example.org>
+List-Unsubscribe: <mailto:dev-list-unsubscribe@lists.example.org>
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+MIME-Version: 1.0
+
+I reviewed the patch. Looks good to me.
+
+One concern: error handling in parse().
+
+-- 
+Carol

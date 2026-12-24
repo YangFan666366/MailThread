@@ -1,0 +1,34 @@
+Subject: Re: Q1 Budget review
+From: Bob Lin <bob@acme.io>
+To: Alice <alice@example.com>, Carol <carol@mail.org>
+Date: Tue, 22 Dec 2026 09:10:00 +0800
+Message-ID: <demo-budget-4@acme.io>
+In-Reply-To: <demo-budget-3@mail.org>
+References:
+ <demo-budget-1@acme.io> <demo-budget-2@example.com> <demo-budget-3@mail.org>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="===============0731238005679761153=="
+
+--===============0731238005679761153==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+Agreed. I'll update the sheet and send the revised version today.
+
+-----原始邮件-----
+发件人: Carol
+发送时间: 2026年12月21日 14:30
+收件人: Alice; Bob Lin
+主题: Re: Q1 Budget review
+
+Adding finance perspective: travel can drop by 15% without hurting the plan.
+
+--===============0731238005679761153==
+Content-Type: application/pdf
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="budget-draft-v2.pdf"
+MIME-Version: 1.0
+
+JVBERi0xLjQKJSBkZW1vIGJ1ZGdldCBkcmFmdAolJUVPRgo=
+
+--===============0731238005679761153==--

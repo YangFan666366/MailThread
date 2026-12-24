@@ -1,0 +1,24 @@
+Subject: Invoice #2026-001
+From: Billing <billing@vendor.example.com>
+To: alice.smith@gmail.com
+Date: Mon, 21 Dec 2026 12:00:00 +0000
+Message-ID: <inv-2026-001@gmail.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="===============6227935344334440582=="
+
+--===============6227935344334440582==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Please find the invoice attached.
+
+--===============6227935344334440582==
+Content-Type: application/pdf
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="invoice-2026-001.pdf"
+MIME-Version: 1.0
+
+JVBERi0xLjQKJWZha2UgcGRmIGNvbnRlbnQgZm9yIHRlc3QKMSAwIG9iago8PCAvVHlwZSAvQ2F0
+YWxvZyA+PgplbmRvYmoKdHJhaWxlcgo8PCAvUm9vdCAxIDAgUiA+PgolJUVPRgo=
+
+--===============6227935344334440582==--

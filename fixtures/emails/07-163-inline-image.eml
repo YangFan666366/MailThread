@@ -1,0 +1,42 @@
+Content-Type: multipart/related;
+ boundary="===============0270556044953017087=="
+MIME-Version: 1.0
+Subject: =?gbk?b?zbzOxNPKvP6y4srU?=
+From: =?utf-8?b?5a6i5pyN5Lit5b+D?= <service@163.com>
+To: user@example.com
+Date: Mon, 21 Dec 2026 13:37:34 -0000
+Message-ID: <163-20261221-07@163.com>
+
+--===============0270556044953017087==
+Content-Type: multipart/alternative;
+ boundary="===============1094892287890507751=="
+MIME-Version: 1.0
+
+--===============1094892287890507751==
+Content-Type: text/plain; charset="gbk"
+MIME-Version: 1.0
+Content-Transfer-Encoding: base64
+
+x+uy6b+008q8/tbQtcTNvMasoaM=
+
+--===============1094892287890507751==
+Content-Type: text/html; charset="gbk"
+MIME-Version: 1.0
+Content-Transfer-Encoding: base64
+
+PGh0bWw+PGJvZHk+PHA+x+uy6b+008q8/tbQtcTNvMaso7o8L3A+PGltZyBzcmM9ImNpZDppbWcw
+MDFAMTYzLmNvbSIgd2lkdGg9IjEyMCI+PC9ib2R5PjwvaHRtbD4=
+
+--===============1094892287890507751==--
+
+--===============0270556044953017087==
+Content-Type: image/png
+MIME-Version: 1.0
+Content-Transfer-Encoding: base64
+Content-ID: <img001@163.com>
+Content-Disposition: inline; filename="logo.png"
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8//8/AwAFAAGl9kVA
+AAAAAElFTkSuQmCC
+
+--===============0270556044953017087==--

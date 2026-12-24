@@ -1,0 +1,25 @@
+Subject: Invitation: =?utf-8?b?5Lqn5ZOB6K+E5a6h5Lya?=
+From: Calendar <calendar@example.com>
+To: team@example.com
+Date: Mon, 21 Dec 2026 19:00:00 +0800
+Message-ID: <invite-19@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="===============3808044146061235584=="
+
+--===============3808044146061235584==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+您被邀请参加产品评审会。
+
+--===============3808044146061235584==
+Content-Type: text/calendar
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="invite.ics"
+MIME-Version: 1.0
+
+QkVHSU46VkNBTEVOREFSDQpWRVJTSU9OOjIuMA0KTUVUSE9EOlJFUVVFU1QNCkJFR0lOOlZFVkVO
+VA0KU1VNTUFSWTrkuqflk4Hor4TlrqHkvJoNCkRUU1RBUlQ6MjAyNjEyMjNUMTQwMDAwWg0KRFRF
+TkQ6MjAyNjEyMjNUMTUwMDAwWg0KRU5EOlZFVkVOVA0KRU5EOlZDQUxFTkRBUg0K
+
+--===============3808044146061235584==--

@@ -1,0 +1,22 @@
+[package]
+name = "fetch-mail"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "IMAP 拉取 CLI（S0 原型：拉取 + MIME 解析）"
+
+[[bin]]
+name = "fetch-mail"
+path = "src/main.rs"
+
+[features]
+# 默认启用 TLS（native-tls/schannel，经 gnullvm + rust-lld 构建通过）。
+# 仅本地测试可用 --plain 走明文。
+default = ["tls"]
+tls = ["dep:native-tls", "imap/tls"]
+
+[dependencies]
+imap = { version = "2.4.1", default-features = false }
+mime-core = { version = "0.1.0", path = "../../crates/mime-core" }
+native-tls = { version = "0.2.18", optional = true }
+serde_json = "1.0.157"

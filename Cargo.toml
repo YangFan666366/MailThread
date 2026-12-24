@@ -1,0 +1,23 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/mime-core",
+    "crates/threading",
+    "crates/quoting",
+    "crates/html-sanitize",
+    "crates/storage",
+    "crates/mail-send",
+    "crates/oauth2",
+    "tools/fetch-mail",
+    "tools/winres-shim",
+    "src-tauri",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[profile.release]
+opt-level = 3
+lto = "thin"

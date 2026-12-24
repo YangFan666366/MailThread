@@ -1,0 +1,5430 @@
+{
+ "description": "threading 归并引擎回归语料：100 段往来（覆盖 §6 全部规则），消息顺序已打乱",
+ "thread_count": 100,
+ "message_count": 292,
+ "expected_conversations_default": 110,
+ "expected_conversations_merge_forwards": 100,
+ "expected_duplicates": 11,
+ "messages": [
+  {
+   "message_id": "t046-m4@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "RE: Vendor contract #046",
+   "from": [
+    "frank@outlook.com"
+   ],
+   "to": [
+    "judy@lists.example.org"
+   ],
+   "cc": [],
+   "date": 1804212019,
+   "folder": "INBOX",
+   "expected_thread": "T046"
+  },
+  {
+   "message_id": "t058-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Roadmap draft #058",
+   "from": [
+    "bob@acme.io"
+   ],
+   "to": [
+    "erin@163.com"
+   ],
+   "cc": [],
+   "date": 1806125137,
+   "folder": "INBOX",
+   "expected_thread": "T058"
+  },
+  {
+   "message_id": "t045-m2@threads.example",
+   "in_reply_to": [
+    "t045-m1@threads.example"
+   ],
+   "references": [
+    "t045-m1@threads.example"
+   ],
+   "subject": "Re: 项目进度同步 #045 v2",
+   "from": [
+    "carol@mail.org"
+   ],
+   "to": [
+    "frank@outlook.com"
+   ],
+   "cc": [],
+   "date": 1803820444,
+   "folder": "INBOX",
+   "expected_thread": "T045"
+  },
+  {
+   "message_id": "t050-m2@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "回复：Hiring loop #050",
+   "from": [
+    "carol@mail.org"
+   ],
+   "to": [
+    "erin@163.com"
+   ],
+   "cc": [],
+   "date": 1804816262,
+   "folder": "INBOX",
+   "expected_thread": "T050"
+  },
+  {
+   "message_id": "t082-m3@threads.example",
+   "in_reply_to": [
+    "t082-m2@threads.example"
+   ],
+   "references": [
+    "t082-m1@threads.example",
+    "t082-m2@threads.example"
+   ],
+   "subject": "Re: Design sync #082",
+   "from": [
+    "carol@mail.org"
+   ],
+   "to": [
+    "ivan@dev.studio"
+   ],
+   "cc": [],
+   "date": 1810233249,
+   "folder": "INBOX",
+   "expected_thread": "T082"
+  },
+  {
+   "message_id": "t076-m2@threads.example",
+   "in_reply_to": [
+    "t076-m1@threads.example"
+   ],
+   "references": [
+    "t076-m1@threads.example"
+   ],
+   "subject": "Re: Budget review #076",
+   "from": [
+    "bob@acme.io"
+   ],
+   "to": [
+    "judy@lists.example.org"
+   ],
+   "cc": [],
+   "date": 1809206752,
+   "folder": "已发送",
+   "expected_thread": "T076"
+  },
+  {
+   "message_id": "t062-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Office move #062",
+   "from": [
+    "judy@lists.example.org"
+   ],
+   "to": [
+    "frank@outlook.com"
+   ],
+   "cc": [],
+   "date": 1806735994,
+   "folder": "INBOX",
+   "expected_thread": "T062"
+  },
+  {
+   "message_id": "t061-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "合同评审意见 #061",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "frank@outlook.com"
+   ],
+   "cc": [],
+   "date": 1806569745,
+   "folder": "INBOX",
+   "expected_thread": "T061"
+  },
+  {
+   "message_id": "t018-m2@threads.example",
+   "in_reply_to": [
+    "t018-m1@threads.example"
+   ],
+   "references": [
+    "t018-m1@threads.example"
+   ],
+   "subject": "Re: Vendor contract #018",
+   "from": [
+    "judy@lists.example.org"
+   ],
+   "to": [
+    "erin@163.com"
+   ],
+   "cc": [],
+   "date": 1799168642,
+   "folder": "INBOX",
+   "expected_thread": "T018"
+  },
+  {
+   "message_id": "t099-m4@threads.example",
+   "in_reply_to": [
+    "t099-m3@threads.example"
+   ],
+   "references": [
+    "t099-m1@threads.example",
+    "t099-m2@threads.example",
+    "t099-m3@threads.example"
+   ],
+   "subject": "Re: 版本发布计划 #099",
+   "from": [
+    "carol@mail.org"
+   ],
+   "to": [
+    "judy@lists.example.org",
+    "alice@example.com"
+   ],
+   "cc": [],
+   "date": 1813148343,
+   "folder": "INBOX",
+   "expected_thread": "T099"
+  },
+  {
+   "message_id": "t077-m3@threads.example",
+   "in_reply_to": [
+    "t077-m2@threads.example"
+   ],
+   "references": [
+    "t077-m1@threads.example",
+    "t077-m2@threads.example"
+   ],
+   "subject": "Re: 预算复核 #077",
+   "from": [
+    "judy@lists.example.org"
+   ],
+   "to": [
+    "erin@163.com"
+   ],
+   "cc": [],
+   "date": 1809370530,
+   "folder": "INBOX",
+   "expected_thread": "T077"
+  },
+  {
+   "message_id": "t040-m3@threads.example",
+   "in_reply_to": [
+    "t040-m2@threads.example"
+   ],
+   "references": [
+    "t040-m1@threads.example",
+    "t040-m2@threads.example"
+   ],
+   "subject": "Re: Vendor contract #040（最终版）",
+   "from": [
+    "ivan@dev.studio"
+   ],
+   "to": [
+    "heidi@qq.com"
+   ],
+   "cc": [],
+   "date": 1802934155,
+   "folder": "INBOX",
+   "expected_thread": "T040"
+  },
+  {
+   "message_id": "t049-m3@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "RE: 版本发布计划 #049",
+   "from": [
+    "ivan@dev.studio"
+   ],
+   "to": [
+    "erin@163.com"
+   ],
+   "cc": [],
+   "date": 1804686198,
+   "folder": "INBOX",
+   "expected_thread": "T049"
+  },
+  {
+   "message_id": "t038-m3@threads.example",
+   "in_reply_to": [
+    "t038-m2@threads.example"
+   ],
+   "references": [
+    "t038-m1@threads.example",
+    "t038-m2@threads.example"
+   ],
+   "subject": "Re: Hiring loop #038 v2",
+   "from": [
+    "ivan@dev.studio"
+   ],
+   "to": [
+    "carol@mail.org"
+   ],
+   "cc": [],
+   "date": 1802629896,
+   "folder": "INBOX",
+   "expected_thread": "T038"
+  },
+  {
+   "message_id": "t031-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "版本发布计划 #031",
+   "from": [
+    "grace@example.net"
+   ],
+   "to": [
+    "alice@example.com"
+   ],
+   "cc": [],
+   "date": 1801391195,
+   "folder": "INBOX",
+   "expected_thread": "T031"
+  },
+  {
+   "message_id": "t081-m4@threads.example",
+   "in_reply_to": [
+    "t081-m3@threads.example"
+   ],
+   "references": [
+    "t081-m1@threads.example",
+    "t081-m2@threads.example",
+    "t081-m3@threads.example"
+   ],
+   "subject": "Re: 供应商报价 #081",
+   "from": [
+    "heidi@qq.com"
+   ],
+   "to": [
+    "frank@outlook.com"
+   ],
+   "cc": [],
+   "date": 1810027456,
+   "folder": "INBOX",
+   "expected_thread": "T081"
+  },
+  {
+   "message_id": "t012-m3@threads.example",
+   "in_reply_to": [
+    "t012-m2@threads.example"
+   ],
+   "references": [
+    "t012-m1@threads.example",
+    "t012-m2@threads.example"
+   ],
+   "subject": "Re: Re: Roadmap draft #012",
+   "from": [
+    "grace@example.net"
+   ],
+   "to": [
+    "carol@mail.org"
+   ],
+   "cc": [],
+   "date": 1798182968,
+   "folder": "INBOX",
+   "expected_thread": "T012"
+  },
+  {
+   "message_id": "t075-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "周报汇总 #075",
+   "from": [
+    "dave@corp.cn"
+   ],
+   "to": [
+    "grace@example.net"
+   ],
+   "cc": [],
+   "date": 1809000299,
+   "folder": "Trash",
+   "expected_thread": "T075"
+  },
+  {
+   "message_id": "t047-m3@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Re: 预算复核 #047",
+   "from": [
+    "carol@mail.org"
+   ],
+   "to": [
+    "erin@163.com"
+   ],
+   "cc": [],
+   "date": 1804395059,
+   "folder": "INBOX",
+   "expected_thread": "T047"
+  },
+  {
+   "message_id": "t059-m2@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "RE: 版本发布计划 #059",
+   "from": [
+    "grace@example.net"
+   ],
+   "to": [
+    "judy@lists.example.org"
+   ],
+   "cc": [],
+   "date": 1806237490,
+   "folder": "INBOX",
+   "expected_thread": "T059"
+  },
+  {
+   "message_id": "t085-m3@threads.example",
+   "in_reply_to": [
+    "t085-m2@threads.example"
+   ],
+   "references": [
+    "t085-m1@threads.example",
+    "t085-m2@threads.example"
+   ],
+   "subject": "Re: 合同评审意见 #085",
+   "from": [
+    "dave@corp.cn"
+   ],
+   "to": [
+    "carol@mail.org"
+   ],
+   "cc": [],
+   "date": 1810756244,
+   "folder": "INBOX",
+   "expected_thread": "T085"
+  },
+  {
+   "message_id": "t055-m2@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Re: 供应商报价 #055",
+   "from": [
+    "carol@mail.org"
+   ],
+   "to": [
+    "bob@acme.io"
+   ],
+   "cc": [],
+   "date": 1805679658,
+   "folder": "INBOX",
+   "expected_thread": "T055"
+  },
+  {
+   "message_id": "t032-m2@threads.example",
+   "in_reply_to": [
+    "t032-m1@threads.example"
+   ],
+   "references": [
+    "t032-m1@threads.example"
+   ],
+   "subject": "Re: Design sync #032 v2",
+   "from": [
+    "dave@corp.cn"
+   ],
+   "to": [
+    "erin@163.com"
+   ],
+   "cc": [],
+   "date": 1801586035,
+   "folder": "INBOX",
+   "expected_thread": "T032"
+  },
+  {
+   "message_id": "t066-m2@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "FW: Design sync #066",
+   "from": [
+    "judy@lists.example.org"
+   ],
+   "to": [
+    "frank@outlook.com"
+   ],
+   "cc": [],
+   "date": 1807444152,
+   "folder": "INBOX",
+   "expected_thread": "T066_fwd",
+   "expected_thread_merged": "T066"
+  },
+  {
+   "message_id": "t092-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "通知 #092",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "alice@example.com"
+   ],
+   "cc": [],
+   "date": 1819871471,
+   "folder": "INBOX",
+   "expected_thread": "T092"
+  },
+  {
+   "message_id": "t005-m3@threads.example",
+   "in_reply_to": [
+    "t005-m2@threads.example"
+   ],
+   "references": [
+    "t005-m1@threads.example",
+    "t005-m2@threads.example"
+   ],
+   "subject": "Re: Re: 预算复核 #005",
+   "from": [
+    "dave@corp.cn"
+   ],
+   "to": [
+    "judy@lists.example.org"
+   ],
+   "cc": [],
+   "date": 1796920671,
+   "folder": "INBOX",
+   "expected_thread": "T005"
+  },
+  {
+   "message_id": "t057-m2@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "回复：供应商报价 #057",
+   "from": [
+    "judy@lists.example.org"
+   ],
+   "to": [
+    "grace@example.net"
+   ],
+   "cc": [],
+   "date": 1806051105,
+   "folder": "INBOX",
+   "expected_thread": "T057"
+  },
+  {
+   "message_id": "t051-m3@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "RE: 版本发布计划 #051",
+   "from": [
+    "carol@mail.org"
+   ],
+   "to": [
+    "ivan@dev.studio"
+   ],
+   "cc": [],
+   "date": 1804970395,
+   "folder": "INBOX",
+   "expected_thread": "T051"
+  },
+  {
+   "message_id": "t029-m2@threads.example",
+   "in_reply_to": [
+    "t029-m1@threads.example"
+   ],
+   "references": [
+    "t029-m1@threads.example"
+   ],
+   "subject": "Re: 版本发布计划 #029",
+   "from": [
+    "dave@corp.cn"
+   ],
+   "to": [
+    "ivan@dev.studio"
+   ],
+   "cc": [],
+   "date": 1801110961,
+   "folder": "INBOX",
+   "expected_thread": "T029"
+  },
+  {
+   "message_id": "t003-m3@threads.example",
+   "in_reply_to": [
+    "t003-m2@threads.example"
+   ],
+   "references": [
+    "t003-m1@threads.example",
+    "t003-m2@threads.example"
+   ],
+   "subject": "Re: Re: 项目进度同步 #003",
+   "from": [
+    "alice@example.com"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [],
+   "date": 1796623750,
+   "folder": "INBOX",
+   "expected_thread": "T003"
+  },
+  {
+   "message_id": "t032-m3@threads.example",
+   "in_reply_to": [
+    "t032-m2@threads.example"
+   ],
+   "references": [
+    "t032-m1@threads.example",
+    "t032-m2@threads.example"
+   ],
+   "subject": "Design sync #032 - revised",
+   "from": [
+    "judy@lists.example.org"
+   ],
+   "to": [
+    "erin@163.com"
+   ],
+   "cc": [],
+   "date": 1801614455,
+   "folder": "INBOX",
+   "expected_thread": "T032"
+  },
+  {
+   "message_id": "t075-m3@threads.example",
+   "in_reply_to": [
+    "t075-m2@threads.example"
+   ],
+   "references": [
+    "t075-m1@threads.example",
+    "t075-m2@threads.example"
+   ],
+   "subject": "Re: 周报汇总 #075",
+   "from": [
+    "grace@example.net"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [],
+   "date": 1809017727,
+   "folder": "INBOX",
+   "expected_thread": "T075"
+  },
+  {
+   "message_id": "t042-m2@threads.example",
+   "in_reply_to": [
+    "t042-m1@threads.example"
+   ],
+   "references": [
+    "t042-m1@threads.example"
+   ],
+   "subject": "Re: Roadmap draft #042（最终版）",
+   "from": [
+    "dave@corp.cn"
+   ],
+   "to": [
+    "frank@outlook.com"
+   ],
+   "cc": [],
+   "date": 1803316001,
+   "folder": "INBOX",
+   "expected_thread": "T042"
+  },
+  {
+   "message_id": "t053-m3@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "回复：项目进度同步 #053",
+   "from": [
+    "carol@mail.org"
+   ],
+   "to": [
+    "bob@acme.io"
+   ],
+   "cc": [],
+   "date": 1805375017,
+   "folder": "INBOX",
+   "expected_thread": "T053"
+  },
+  {
+   "message_id": "t022-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Vendor contract #022",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "carol@mail.org"
+   ],
+   "cc": [],
+   "date": 1799853708,
+   "folder": "INBOX",
+   "expected_thread": "T022"
+  },
+  {
+   "message_id": "t069-m2@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Fwd: 供应商报价 #069",
+   "from": [
+    "judy@lists.example.org"
+   ],
+   "to": [
+    "heidi@qq.com"
+   ],
+   "cc": [],
+   "date": 1807934592,
+   "folder": "INBOX",
+   "expected_thread": "T069_fwd",
+   "expected_thread_merged": "T069"
+  },
+  {
+   "message_id": "t037-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "供应商报价 #037",
+   "from": [
+    "frank@outlook.com"
+   ],
+   "to": [
+    "heidi@qq.com"
+   ],
+   "cc": [],
+   "date": 1802447850,
+   "folder": "INBOX",
+   "expected_thread": "T037"
+  },
+  {
+   "message_id": "t034-m3@threads.example",
+   "in_reply_to": [
+    "t034-m2@threads.example"
+   ],
+   "references": [
+    "t034-m1@threads.example",
+    "t034-m2@threads.example"
+   ],
+   "subject": "Re: Release checklist #034（最终版）",
+   "from": [
+    "bob@acme.io"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [],
+   "date": 1801933887,
+   "folder": "INBOX",
+   "expected_thread": "T034"
+  },
+  {
+   "message_id": "t094-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "通知 #094",
+   "from": [
+    "ivan@dev.studio"
+   ],
+   "to": [
+    "carol@mail.org"
+   ],
+   "cc": [],
+   "date": 1820384072,
+   "folder": "INBOX",
+   "expected_thread": "T094"
+  },
+  {
+   "message_id": "t041-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "供应商报价 #041",
+   "from": [
+    "frank@outlook.com"
+   ],
+   "to": [
+    "bob@acme.io"
+   ],
+   "cc": [],
+   "date": 1803124356,
+   "folder": "INBOX",
+   "expected_thread": "T041"
+  },
+  {
+   "message_id": "t072-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Design sync #072",
+   "from": [
+    "bob@acme.io"
+   ],
+   "to": [
+    "frank@outlook.com"
+   ],
+   "cc": [],
+   "date": 1808468020,
+   "folder": "INBOX",
+   "expected_thread": "T072"
+  },
+  {
+   "message_id": "t012-m5@threads.example",
+   "in_reply_to": [
+    "t012-m4@threads.example"
+   ],
+   "references": [
+    "t012-m1@threads.example",
+    "t012-m2@threads.example",
+    "t012-m3@threads.example",
+    "t012-m4@threads.example"
+   ],
+   "subject": "Re: Re: Roadmap draft #012",
+   "from": [
+    "carol@mail.org"
+   ],
+   "to": [
+    "bob@acme.io"
+   ],
+   "cc": [],
+   "date": 1798247042,
+   "folder": "INBOX",
+   "expected_thread": "T012"
+  },
+  {
+   "message_id": "t080-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Vendor contract #080",
+   "from": [
+    "judy@lists.example.org"
+   ],
+   "to": [
+    "carol@mail.org"
+   ],
+   "cc": [],
+   "date": 1809841402,
+   "folder": "INBOX",
+   "expected_thread": "T080"
+  },
+  {
+   "message_id": "t045-m3@threads.example",
+   "in_reply_to": [
+    "t045-m2@threads.example"
+   ],
+   "references": [
+    "t045-m1@threads.example",
+    "t045-m2@threads.example"
+   ],
+   "subject": "Re: 项目进度同步 #045 v2",
+   "from": [
+    "frank@outlook.com"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [],
+   "date": 1803844197,
+   "folder": "INBOX",
+   "expected_thread": "T045"
+  },
+  {
+   "message_id": "t063-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "项目进度同步 #063",
+   "from": [
+    "heidi@qq.com"
+   ],
+   "to": [
+    "judy@lists.example.org"
+   ],
+   "cc": [],
+   "date": 1806923180,
+   "folder": "INBOX",
+   "expected_thread": "T063"
+  },
+  {
+   "message_id": "t023-m2@threads.example",
+   "in_reply_to": [
+    "t023-m1@threads.example"
+   ],
+   "references": [
+    "t023-m1@threads.example"
+   ],
+   "subject": "Re: 项目进度同步 #023",
+   "from": [
+    "dave@corp.cn"
+   ],
+   "to": [
+    "alice@example.com"
+   ],
+   "cc": [],
+   "date": 1800038558,
+   "folder": "INBOX",
+   "expected_thread": "T023"
+  },
+  {
+   "message_id": "t082-m4@threads.example",
+   "in_reply_to": [
+    "t082-m3@threads.example"
+   ],
+   "references": [
+    "t082-m1@threads.example",
+    "t082-m2@threads.example",
+    "t082-m3@threads.example"
+   ],
+   "subject": "Re: Design sync #082",
+   "from": [
+    "dave@corp.cn"
+   ],
+   "to": [
+    "ivan@dev.studio"
+   ],
+   "cc": [],
+   "date": 1810243231,
+   "folder": "INBOX",
+   "expected_thread": "T082"
+  },
+  {
+   "message_id": "t036-m3@threads.example",
+   "in_reply_to": [
+    "t036-m2@threads.example"
+   ],
+   "references": [
+    "t036-m1@threads.example",
+    "t036-m2@threads.example"
+   ],
+   "subject": "Hiring loop #036 - revised",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "judy@lists.example.org"
+   ],
+   "cc": [],
+   "date": 1802260533,
+   "folder": "INBOX",
+   "expected_thread": "T036"
+  },
+  {
+   "message_id": "t073-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "周报汇总 #073",
+   "from": [
+    "carol@mail.org"
+   ],
+   "to": [
+    "alice@example.com"
+   ],
+   "cc": [],
+   "date": 1808625996,
+   "folder": "已发送",
+   "expected_thread": "T073"
+  },
+  {
+   "message_id": "t071-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "周报汇总 #071",
+   "from": [
+    "dave@corp.cn"
+   ],
+   "to": [
+    "alice@example.com"
+   ],
+   "cc": [],
+   "date": 1808316027,
+   "folder": "INBOX",
+   "expected_thread": "T071"
+  },
+  {
+   "message_id": "t060-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Quarterly planning #060",
+   "from": [
+    "frank@outlook.com"
+   ],
+   "to": [
+    "bob@acme.io"
+   ],
+   "cc": [],
+   "date": 1806424239,
+   "folder": "INBOX",
+   "expected_thread": "T060"
+  },
+  {
+   "message_id": "t021-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "合同评审意见 #021",
+   "from": [
+    "alice@example.com"
+   ],
+   "to": [
+    "judy@lists.example.org"
+   ],
+   "cc": [],
+   "date": 1799660656,
+   "folder": "INBOX",
+   "expected_thread": "T021"
+  },
+  {
+   "message_id": "t078-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Design sync #078",
+   "from": [
+    "frank@outlook.com"
+   ],
+   "to": [
+    "alice@example.com"
+   ],
+   "cc": [],
+   "date": 1809492564,
+   "folder": "Trash",
+   "expected_thread": "T078"
+  },
+  {
+   "message_id": "t046-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Vendor contract #046",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "frank@outlook.com"
+   ],
+   "cc": [],
+   "date": 1804006503,
+   "folder": "INBOX",
+   "expected_thread": "T046"
+  },
+  {
+   "message_id": "t069-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "供应商报价 #069",
+   "from": [
+    "judy@lists.example.org"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [],
+   "date": 1807930102,
+   "folder": "INBOX",
+   "expected_thread": "T069"
+  },
+  {
+   "message_id": "t029-m3@threads.example",
+   "in_reply_to": [
+    "t029-m2@threads.example"
+   ],
+   "references": [
+    "t029-m1@threads.example",
+    "t029-m2@threads.example"
+   ],
+   "subject": "Re: Re: 版本发布计划 #029",
+   "from": [
+    "ivan@dev.studio"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [],
+   "date": 1801132499,
+   "folder": "INBOX",
+   "expected_thread": "T029"
+  },
+  {
+   "message_id": "t015-m2@threads.example",
+   "in_reply_to": [
+    "t015-m1@threads.example"
+   ],
+   "references": [
+    "t015-m1@threads.example"
+   ],
+   "subject": "Re: 会议室安排 #015",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "frank@outlook.com"
+   ],
+   "cc": [],
+   "date": 1798618680,
+   "folder": "INBOX",
+   "expected_thread": "T015"
+  },
+  {
+   "message_id": "t085-m4@threads.example",
+   "in_reply_to": [
+    "t085-m3@threads.example"
+   ],
+   "references": [
+    "t085-m1@threads.example",
+    "t085-m2@threads.example",
+    "t085-m3@threads.example"
+   ],
+   "subject": "Re: 合同评审意见 #085",
+   "from": [
+    "carol@mail.org"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [],
+   "date": 1810764267,
+   "folder": "INBOX",
+   "expected_thread": "T085"
+  },
+  {
+   "message_id": "t081-m2@threads.example",
+   "in_reply_to": [
+    "t081-m1@threads.example"
+   ],
+   "references": [
+    "t081-m1@threads.example"
+   ],
+   "subject": "Re: 供应商报价 #081",
+   "from": [
+    "heidi@qq.com"
+   ],
+   "to": [
+    "frank@outlook.com"
+   ],
+   "cc": [],
+   "date": 1810013129,
+   "folder": "INBOX",
+   "expected_thread": "T081"
+  },
+  {
+   "message_id": "t051-m4@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "回复：版本发布计划 #051",
+   "from": [
+    "ivan@dev.studio"
+   ],
+   "to": [
+    "carol@mail.org"
+   ],
+   "cc": [],
+   "date": 1805059902,
+   "folder": "INBOX",
+   "expected_thread": "T051"
+  },
+  {
+   "message_id": "t026-m3@threads.example",
+   "in_reply_to": [
+    "t026-m2@threads.example"
+   ],
+   "references": [
+    "t026-m1@threads.example",
+    "t026-m2@threads.example"
+   ],
+   "subject": "Re: Re: Budget review #026",
+   "from": [
+    "alice@example.com"
+   ],
+   "to": [
+    "heidi@qq.com"
+   ],
+   "cc": [],
+   "date": 1800584312,
+   "folder": "INBOX",
+   "expected_thread": "T026"
+  },
+  {
+   "message_id": "t004-m2@threads.example",
+   "in_reply_to": [
+    "t004-m1@threads.example"
+   ],
+   "references": [
+    "t004-m1@threads.example"
+   ],
+   "subject": "Re: Vendor contract #004",
+   "from": [
+    "judy@lists.example.org"
+   ],
+   "to": [
+    "erin@163.com"
+   ],
+   "cc": [],
+   "date": 1796754968,
+   "folder": "INBOX",
+   "expected_thread": "T004"
+  },
+  {
+   "message_id": "t021-m2@threads.example",
+   "in_reply_to": [
+    "t021-m1@threads.example"
+   ],
+   "references": [
+    "t021-m1@threads.example"
+   ],
+   "subject": "Re: 合同评审意见 #021",
+   "from": [
+    "judy@lists.example.org"
+   ],
+   "to": [
+    "alice@example.com"
+   ],
+   "cc": [],
+   "date": 1799678272,
+   "folder": "INBOX",
+   "expected_thread": "T021"
+  },
+  {
+   "message_id": "t035-m3@threads.example",
+   "in_reply_to": [
+    "t035-m2@threads.example"
+   ],
+   "references": [
+    "t035-m1@threads.example",
+    "t035-m2@threads.example"
+   ],
+   "subject": "Re: 合同评审意见 #035 v2",
+   "from": [
+    "heidi@qq.com"
+   ],
+   "to": [
+    "frank@outlook.com"
+   ],
+   "cc": [],
+   "date": 1802070949,
+   "folder": "INBOX",
+   "expected_thread": "T035"
+  },
+  {
+   "message_id": "t075-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "周报汇总 #075",
+   "from": [
+    "dave@corp.cn"
+   ],
+   "to": [
+    "grace@example.net"
+   ],
+   "cc": [],
+   "date": 1809000299,
+   "folder": "INBOX",
+   "expected_thread": "T075"
+  },
+  {
+   "message_id": "t063-m2@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "FW: 项目进度同步 #063",
+   "from": [
+    "heidi@qq.com"
+   ],
+   "to": [
+    "erin@163.com"
+   ],
+   "cc": [],
+   "date": 1806939731,
+   "folder": "INBOX",
+   "expected_thread": "T063_fwd",
+   "expected_thread_merged": "T063"
+  },
+  {
+   "message_id": "t083-m2@threads.example",
+   "in_reply_to": [
+    "t083-m1@threads.example"
+   ],
+   "references": [
+    "t083-m1@threads.example"
+   ],
+   "subject": "Re: 项目进度同步 #083",
+   "from": [
+    "bob@acme.io"
+   ],
+   "to": [
+    "frank@outlook.com"
+   ],
+   "cc": [],
+   "date": 1810394675,
+   "folder": "INBOX",
+   "expected_thread": "T083"
+  },
+  {
+   "message_id": "t072-m2@threads.example",
+   "in_reply_to": [
+    "t072-m1@threads.example"
+   ],
+   "references": [
+    "t072-m1@threads.example"
+   ],
+   "subject": "Re: Design sync #072",
+   "from": [
+    "carol@mail.org"
+   ],
+   "to": [
+    "bob@acme.io"
+   ],
+   "cc": [],
+   "date": 1808474309,
+   "folder": "INBOX",
+   "expected_thread": "T072"
+  },
+  {
+   "message_id": "t025-m2@threads.example",
+   "in_reply_to": [
+    "t025-m1@threads.example"
+   ],
+   "references": [
+    "t025-m1@threads.example"
+   ],
+   "subject": "Re: 周报汇总 #025",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "heidi@qq.com"
+   ],
+   "cc": [
+    "ivan@dev.studio"
+   ],
+   "date": 1800388438,
+   "folder": "INBOX",
+   "expected_thread": "T025"
+  },
+  {
+   "message_id": "t004-m3@threads.example",
+   "in_reply_to": [
+    "t004-m2@threads.example"
+   ],
+   "references": [
+    "t004-m1@threads.example",
+    "t004-m2@threads.example"
+   ],
+   "subject": "Re: Re: Vendor contract #004",
+   "from": [
+    "carol@mail.org"
+   ],
+   "to": [
+    "judy@lists.example.org"
+   ],
+   "cc": [],
+   "date": 1796793459,
+   "folder": "INBOX",
+   "expected_thread": "T004"
+  },
+  {
+   "message_id": "t017-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "版本发布计划 #017",
+   "from": [
+    "dave@corp.cn"
+   ],
+   "to": [
+    "bob@acme.io"
+   ],
+   "cc": [],
+   "date": 1798951096,
+   "folder": "INBOX",
+   "expected_thread": "T017"
+  },
+  {
+   "message_id": "t053-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "项目进度同步 #053",
+   "from": [
+    "ivan@dev.studio"
+   ],
+   "to": [
+    "carol@mail.org"
+   ],
+   "cc": [],
+   "date": 1805258114,
+   "folder": "INBOX",
+   "expected_thread": "T053"
+  },
+  {
+   "message_id": "t080-m2@threads.example",
+   "in_reply_to": [
+    "t080-m1@threads.example"
+   ],
+   "references": [
+    "t080-m1@threads.example"
+   ],
+   "subject": "Re: Vendor contract #080",
+   "from": [
+    "carol@mail.org"
+   ],
+   "to": [
+    "alice@example.com"
+   ],
+   "cc": [],
+   "date": 1809848550,
+   "folder": "INBOX",
+   "expected_thread": "T080"
+  },
+  {
+   "message_id": "t070-m2@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "FW: Hiring loop #070",
+   "from": [
+    "heidi@qq.com"
+   ],
+   "to": [
+    "alice@example.com"
+   ],
+   "cc": [],
+   "date": 1808125165,
+   "folder": "INBOX",
+   "expected_thread": "T070_fwd",
+   "expected_thread_merged": "T070"
+  },
+  {
+   "message_id": "t011-m2@threads.example",
+   "in_reply_to": [
+    "t011-m1@threads.example"
+   ],
+   "references": [
+    "t011-m1@threads.example"
+   ],
+   "subject": "Re: 供应商报价 #011",
+   "from": [
+    "frank@outlook.com"
+   ],
+   "to": [
+    "alice@example.com"
+   ],
+   "cc": [],
+   "date": 1797958935,
+   "folder": "INBOX",
+   "expected_thread": "T011"
+  },
+  {
+   "message_id": "t050-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Hiring loop #050",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "carol@mail.org"
+   ],
+   "cc": [],
+   "date": 1804777209,
+   "folder": "INBOX",
+   "expected_thread": "T050"
+  },
+  {
+   "message_id": "t045-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "项目进度同步 #045",
+   "from": [
+    "alice@example.com"
+   ],
+   "to": [
+    "carol@mail.org"
+   ],
+   "cc": [],
+   "date": 1803801231,
+   "folder": "INBOX",
+   "expected_thread": "T045"
+  },
+  {
+   "message_id": "t084-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Release checklist #084",
+   "from": [
+    "dave@corp.cn"
+   ],
+   "to": [
+    "grace@example.net"
+   ],
+   "cc": [],
+   "date": 1810534839,
+   "folder": "INBOX",
+   "expected_thread": "T084"
+  },
+  {
+   "message_id": "t008-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Roadmap draft #008",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "heidi@qq.com"
+   ],
+   "cc": [
+    "dave@corp.cn"
+   ],
+   "date": 1797421810,
+   "folder": "INBOX",
+   "expected_thread": "T008"
+  },
+  {
+   "message_id": "t047-m4@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Re: 预算复核 #047",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "carol@mail.org"
+   ],
+   "cc": [],
+   "date": 1804489503,
+   "folder": "INBOX",
+   "expected_thread": "T047"
+  },
+  {
+   "message_id": "t100-m2@threads.example",
+   "in_reply_to": [
+    "t100-m1@threads.example"
+   ],
+   "references": [
+    "t100-m1@threads.example"
+   ],
+   "subject": "Re: Release checklist #100",
+   "from": [
+    "grace@example.net"
+   ],
+   "to": [
+    "alice@example.com"
+   ],
+   "cc": [
+    "bob@acme.io"
+   ],
+   "date": 1813309649,
+   "folder": "INBOX",
+   "expected_thread": "T100"
+  },
+  {
+   "message_id": "t011-m4@threads.example",
+   "in_reply_to": [
+    "t011-m3@threads.example"
+   ],
+   "references": [
+    "t011-m1@threads.example",
+    "t011-m2@threads.example",
+    "t011-m3@threads.example"
+   ],
+   "subject": "Re: Re: 供应商报价 #011",
+   "from": [
+    "judy@lists.example.org"
+   ],
+   "to": [
+    "alice@example.com"
+   ],
+   "cc": [],
+   "date": 1797978730,
+   "folder": "INBOX",
+   "expected_thread": "T011"
+  },
+  {
+   "message_id": "t028-m2@threads.example",
+   "in_reply_to": [
+    "t028-m1@threads.example"
+   ],
+   "references": [
+    "t028-m1@threads.example"
+   ],
+   "subject": "Re: Release checklist #028",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "bob@acme.io"
+   ],
+   "cc": [],
+   "date": 1800895270,
+   "folder": "INBOX",
+   "expected_thread": "T028"
+  },
+  {
+   "message_id": "t008-m3@threads.example",
+   "in_reply_to": [
+    "t008-m2@threads.example"
+   ],
+   "references": [
+    "t008-m1@threads.example",
+    "t008-m2@threads.example"
+   ],
+   "subject": "Re: Re: Roadmap draft #008",
+   "from": [
+    "ivan@dev.studio"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [],
+   "date": 1797477600,
+   "folder": "INBOX",
+   "expected_thread": "T008"
+  },
+  {
+   "message_id": "t099-m2@threads.example",
+   "in_reply_to": [
+    "t099-m1@threads.example"
+   ],
+   "references": [
+    "t099-m1@threads.example"
+   ],
+   "subject": "Re: 版本发布计划 #099",
+   "from": [
+    "judy@lists.example.org"
+   ],
+   "to": [
+    "carol@mail.org"
+   ],
+   "cc": [
+    "alice@example.com"
+   ],
+   "date": 1813141143,
+   "folder": "INBOX",
+   "expected_thread": "T099"
+  },
+  {
+   "message_id": "t085-m2@threads.example",
+   "in_reply_to": [
+    "t085-m1@threads.example"
+   ],
+   "references": [
+    "t085-m1@threads.example"
+   ],
+   "subject": "Re: 合同评审意见 #085",
+   "from": [
+    "frank@outlook.com"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [],
+   "date": 1810740073,
+   "folder": "INBOX",
+   "expected_thread": "T085"
+  },
+  {
+   "message_id": "t028-m3@threads.example",
+   "in_reply_to": [
+    "t028-m2@threads.example"
+   ],
+   "references": [
+    "t028-m1@threads.example",
+    "t028-m2@threads.example"
+   ],
+   "subject": "Re: Re: Release checklist #028",
+   "from": [
+    "bob@acme.io"
+   ],
+   "to": [
+    "erin@163.com"
+   ],
+   "cc": [],
+   "date": 1800904252,
+   "folder": "INBOX",
+   "expected_thread": "T028"
+  },
+  {
+   "message_id": "t037-m2@threads.example",
+   "in_reply_to": [
+    "t037-m1@threads.example"
+   ],
+   "references": [
+    "t037-m1@threads.example"
+   ],
+   "subject": "Re: 供应商报价 #037 v2",
+   "from": [
+    "heidi@qq.com"
+   ],
+   "to": [
+    "frank@outlook.com"
+   ],
+   "cc": [],
+   "date": 1802476383,
+   "folder": "INBOX",
+   "expected_thread": "T037"
+  },
+  {
+   "message_id": "t019-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "供应商报价 #019",
+   "from": [
+    "dave@corp.cn"
+   ],
+   "to": [
+    "grace@example.net"
+   ],
+   "cc": [
+    "frank@outlook.com"
+   ],
+   "date": 1799325074,
+   "folder": "INBOX",
+   "expected_thread": "T019"
+  },
+  {
+   "message_id": "t018-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Vendor contract #018",
+   "from": [
+    "ivan@dev.studio"
+   ],
+   "to": [
+    "judy@lists.example.org"
+   ],
+   "cc": [],
+   "date": 1799158821,
+   "folder": "INBOX",
+   "expected_thread": "T018"
+  },
+  {
+   "message_id": "t037-m3@threads.example",
+   "in_reply_to": [
+    "t037-m2@threads.example"
+   ],
+   "references": [
+    "t037-m1@threads.example",
+    "t037-m2@threads.example"
+   ],
+   "subject": "Re: 供应商报价 #037（最终版）",
+   "from": [
+    "frank@outlook.com"
+   ],
+   "to": [
+    "heidi@qq.com"
+   ],
+   "cc": [],
+   "date": 1802504646,
+   "folder": "INBOX",
+   "expected_thread": "T037"
+  },
+  {
+   "message_id": "t009-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "项目进度同步 #009",
+   "from": [
+    "alice@example.com"
+   ],
+   "to": [
+    "bob@acme.io"
+   ],
+   "cc": [],
+   "date": 1797580835,
+   "folder": "INBOX",
+   "expected_thread": "T009"
+  },
+  {
+   "message_id": "t012-m2@threads.example",
+   "in_reply_to": [
+    "t012-m1@threads.example"
+   ],
+   "references": [
+    "t012-m1@threads.example"
+   ],
+   "subject": "Re: Roadmap draft #012",
+   "from": [
+    "carol@mail.org"
+   ],
+   "to": [
+    "grace@example.net"
+   ],
+   "cc": [],
+   "date": 1798146870,
+   "folder": "INBOX",
+   "expected_thread": "T012"
+  },
+  {
+   "message_id": "t080-m3@threads.example",
+   "in_reply_to": [
+    "t080-m2@threads.example"
+   ],
+   "references": [
+    "t080-m1@threads.example",
+    "t080-m2@threads.example"
+   ],
+   "subject": "Re: Vendor contract #080",
+   "from": [
+    "dave@corp.cn"
+   ],
+   "to": [
+    "judy@lists.example.org"
+   ],
+   "cc": [],
+   "date": 1809859252,
+   "folder": "INBOX",
+   "expected_thread": "T080"
+  },
+  {
+   "message_id": "t041-m3@threads.example",
+   "in_reply_to": [
+    "t041-m2@threads.example"
+   ],
+   "references": [
+    "t041-m1@threads.example",
+    "t041-m2@threads.example"
+   ],
+   "subject": "Re: 供应商报价 #041（最终版）",
+   "from": [
+    "heidi@qq.com"
+   ],
+   "to": [
+    "bob@acme.io"
+   ],
+   "cc": [],
+   "date": 1803162192,
+   "folder": "INBOX",
+   "expected_thread": "T041"
+  },
+  {
+   "message_id": "t025-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "周报汇总 #025",
+   "from": [
+    "ivan@dev.studio"
+   ],
+   "to": [
+    "heidi@qq.com"
+   ],
+   "cc": [
+    "erin@163.com"
+   ],
+   "date": 1800351139,
+   "folder": "INBOX",
+   "expected_thread": "T025"
+  },
+  {
+   "message_id": "t077-m3@threads.example",
+   "in_reply_to": [
+    "t077-m2@threads.example"
+   ],
+   "references": [
+    "t077-m1@threads.example",
+    "t077-m2@threads.example"
+   ],
+   "subject": "Re: 预算复核 #077",
+   "from": [
+    "judy@lists.example.org"
+   ],
+   "to": [
+    "erin@163.com"
+   ],
+   "cc": [],
+   "date": 1809370530,
+   "folder": "已发送",
+   "expected_thread": "T077"
+  },
+  {
+   "message_id": "t100-m4@threads.example",
+   "in_reply_to": [
+    "t100-m3@threads.example"
+   ],
+   "references": [
+    "t100-m1@threads.example",
+    "t100-m2@threads.example",
+    "t100-m3@threads.example"
+   ],
+   "subject": "Re: Release checklist #100",
+   "from": [
+    "alice@example.com"
+   ],
+   "to": [
+    "grace@example.net",
+    "bob@acme.io"
+   ],
+   "cc": [],
+   "date": 1813316849,
+   "folder": "INBOX",
+   "expected_thread": "T100"
+  },
+  {
+   "message_id": "t010-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Design sync #010",
+   "from": [
+    "ivan@dev.studio"
+   ],
+   "to": [
+    "heidi@qq.com"
+   ],
+   "cc": [
+    "carol@mail.org"
+   ],
+   "date": 1797776229,
+   "folder": "INBOX",
+   "expected_thread": "T010"
+  },
+  {
+   "message_id": "t013-m4@threads.example",
+   "in_reply_to": [
+    "t013-m3@threads.example"
+   ],
+   "references": [
+    "t013-m1@threads.example",
+    "t013-m2@threads.example",
+    "t013-m3@threads.example"
+   ],
+   "subject": "Re: Re: 项目进度同步 #013",
+   "from": [
+    "grace@example.net"
+   ],
+   "to": [
+    "heidi@qq.com"
+   ],
+   "cc": [],
+   "date": 1798402944,
+   "folder": "INBOX",
+   "expected_thread": "T013"
+  },
+  {
+   "message_id": "t100-m3@threads.example",
+   "in_reply_to": [
+    "t100-m2@threads.example"
+   ],
+   "references": [
+    "t100-m1@threads.example",
+    "t100-m2@threads.example"
+   ],
+   "subject": "Re: Release checklist #100",
+   "from": [
+    "bob@acme.io"
+   ],
+   "to": [
+    "alice@example.com",
+    "grace@example.net"
+   ],
+   "cc": [],
+   "date": 1813313249,
+   "folder": "INBOX",
+   "expected_thread": "T100"
+  },
+  {
+   "message_id": "t044-m3@threads.example",
+   "in_reply_to": [
+    "t044-m2@threads.example"
+   ],
+   "references": [
+    "t044-m1@threads.example",
+    "t044-m2@threads.example"
+   ],
+   "subject": "Re: Design sync #044 v2",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "grace@example.net"
+   ],
+   "cc": [],
+   "date": 1803654417,
+   "folder": "INBOX",
+   "expected_thread": "T044"
+  },
+  {
+   "message_id": "t020-m3@threads.example",
+   "in_reply_to": [
+    "t020-m2@threads.example"
+   ],
+   "references": [
+    "t020-m1@threads.example",
+    "t020-m2@threads.example"
+   ],
+   "subject": "Re: Re: Hiring loop #020",
+   "from": [
+    "carol@mail.org"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [],
+   "date": 1799562931,
+   "folder": "INBOX",
+   "expected_thread": "T020"
+  },
+  {
+   "message_id": "t013-m3@threads.example",
+   "in_reply_to": [
+    "t013-m2@threads.example"
+   ],
+   "references": [
+    "t013-m1@threads.example",
+    "t013-m2@threads.example"
+   ],
+   "subject": "Re: Re: 项目进度同步 #013",
+   "from": [
+    "carol@mail.org"
+   ],
+   "to": [
+    "heidi@qq.com"
+   ],
+   "cc": [
+    "grace@example.net"
+   ],
+   "date": 1798376491,
+   "folder": "INBOX",
+   "expected_thread": "T013"
+  },
+  {
+   "message_id": "t029-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "版本发布计划 #029",
+   "from": [
+    "ivan@dev.studio"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [],
+   "date": 1801072282,
+   "folder": "INBOX",
+   "expected_thread": "T029"
+  },
+  {
+   "message_id": "t099-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "版本发布计划 #099",
+   "from": [
+    "carol@mail.org"
+   ],
+   "to": [
+    "judy@lists.example.org"
+   ],
+   "cc": [],
+   "date": 1813137543,
+   "folder": "INBOX",
+   "expected_thread": "T099"
+  },
+  {
+   "message_id": "t087-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "通知 #087",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "alice@example.com"
+   ],
+   "cc": [],
+   "date": 1818560446,
+   "folder": "INBOX",
+   "expected_thread": "T087"
+  },
+  {
+   "message_id": "t004-m5@threads.example",
+   "in_reply_to": [
+    "t004-m4@threads.example"
+   ],
+   "references": [
+    "t004-m1@threads.example",
+    "t004-m2@threads.example",
+    "t004-m3@threads.example",
+    "t004-m4@threads.example"
+   ],
+   "subject": "Re: Re: Vendor contract #004",
+   "from": [
+    "judy@lists.example.org"
+   ],
+   "to": [
+    "erin@163.com"
+   ],
+   "cc": [],
+   "date": 1796850274,
+   "folder": "INBOX",
+   "expected_thread": "T004"
+  },
+  {
+   "message_id": "t065-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "项目进度同步 #065",
+   "from": [
+    "grace@example.net"
+   ],
+   "to": [
+    "judy@lists.example.org"
+   ],
+   "cc": [],
+   "date": 1807262425,
+   "folder": "INBOX",
+   "expected_thread": "T065"
+  },
+  {
+   "message_id": "t081-m3@threads.example",
+   "in_reply_to": [
+    "t081-m2@threads.example"
+   ],
+   "references": [
+    "t081-m1@threads.example",
+    "t081-m2@threads.example"
+   ],
+   "subject": "Re: 供应商报价 #081",
+   "from": [
+    "frank@outlook.com"
+   ],
+   "to": [
+    "heidi@qq.com"
+   ],
+   "cc": [],
+   "date": 1810019841,
+   "folder": "INBOX",
+   "expected_thread": "T081"
+  },
+  {
+   "message_id": "t096-m4@threads.example",
+   "in_reply_to": [
+    "t096-m3@threads.example"
+   ],
+   "references": [
+    "t096-m1@threads.example",
+    "t096-m2@threads.example",
+    "t096-m3@threads.example"
+   ],
+   "subject": "Re: Budget review #096",
+   "from": [
+    "judy@lists.example.org"
+   ],
+   "to": [
+    "frank@outlook.com",
+    "alice@example.com"
+   ],
+   "cc": [],
+   "date": 1812635552,
+   "folder": "INBOX",
+   "expected_thread": "T096"
+  },
+  {
+   "message_id": "t068-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Roadmap draft #068",
+   "from": [
+    "carol@mail.org"
+   ],
+   "to": [
+    "alice@example.com"
+   ],
+   "cc": [],
+   "date": 1807762403,
+   "folder": "INBOX",
+   "expected_thread": "T068"
+  },
+  {
+   "message_id": "t043-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "合同评审意见 #043",
+   "from": [
+    "frank@outlook.com"
+   ],
+   "to": [
+    "carol@mail.org"
+   ],
+   "cc": [],
+   "date": 1803448836,
+   "folder": "INBOX",
+   "expected_thread": "T043"
+  },
+  {
+   "message_id": "t038-m2@threads.example",
+   "in_reply_to": [
+    "t038-m1@threads.example"
+   ],
+   "references": [
+    "t038-m1@threads.example"
+   ],
+   "subject": "Hiring loop #038 - revised",
+   "from": [
+    "carol@mail.org"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [],
+   "date": 1802618642,
+   "folder": "INBOX",
+   "expected_thread": "T038"
+  },
+  {
+   "message_id": "t079-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "预算复核 #079",
+   "from": [
+    "frank@outlook.com"
+   ],
+   "to": [
+    "ivan@dev.studio"
+   ],
+   "cc": [],
+   "date": 1809687675,
+   "folder": "INBOX",
+   "expected_thread": "T079"
+  },
+  {
+   "message_id": "t074-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Budget review #074",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "grace@example.net"
+   ],
+   "cc": [],
+   "date": 1808827194,
+   "folder": "已发送",
+   "expected_thread": "T074"
+  },
+  {
+   "message_id": "t083-m3@threads.example",
+   "in_reply_to": [
+    "t083-m2@threads.example"
+   ],
+   "references": [
+    "t083-m1@threads.example",
+    "t083-m2@threads.example"
+   ],
+   "subject": "Re: 项目进度同步 #083",
+   "from": [
+    "frank@outlook.com"
+   ],
+   "to": [
+    "bob@acme.io"
+   ],
+   "cc": [],
+   "date": 1810412083,
+   "folder": "INBOX",
+   "expected_thread": "T083"
+  },
+  {
+   "message_id": "t060-m2@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "RE: Quarterly planning #060",
+   "from": [
+    "dave@corp.cn"
+   ],
+   "to": [
+    "bob@acme.io"
+   ],
+   "cc": [],
+   "date": 1806480708,
+   "folder": "INBOX",
+   "expected_thread": "T060"
+  },
+  {
+   "message_id": "t071-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "周报汇总 #071",
+   "from": [
+    "dave@corp.cn"
+   ],
+   "to": [
+    "alice@example.com"
+   ],
+   "cc": [],
+   "date": 1808316027,
+   "folder": "Archive",
+   "expected_thread": "T071"
+  },
+  {
+   "message_id": "t052-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Office move #052",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "frank@outlook.com"
+   ],
+   "cc": [],
+   "date": 1805069002,
+   "folder": "INBOX",
+   "expected_thread": "T052"
+  },
+  {
+   "message_id": "t032-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Design sync #032",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "judy@lists.example.org"
+   ],
+   "cc": [],
+   "date": 1801580126,
+   "folder": "INBOX",
+   "expected_thread": "T032"
+  },
+  {
+   "message_id": "t073-m2@threads.example",
+   "in_reply_to": [
+    "t073-m1@threads.example"
+   ],
+   "references": [
+    "t073-m1@threads.example"
+   ],
+   "subject": "Re: 周报汇总 #073",
+   "from": [
+    "alice@example.com"
+   ],
+   "to": [
+    "ivan@dev.studio"
+   ],
+   "cc": [],
+   "date": 1808639221,
+   "folder": "Trash",
+   "expected_thread": "T073"
+  },
+  {
+   "message_id": "t002-m2@threads.example",
+   "in_reply_to": [
+    "t002-m1@threads.example"
+   ],
+   "references": [
+    "t002-m1@threads.example"
+   ],
+   "subject": "Re: Release checklist #002",
+   "from": [
+    "grace@example.net"
+   ],
+   "to": [
+    "erin@163.com"
+   ],
+   "cc": [],
+   "date": 1796430372,
+   "folder": "INBOX",
+   "expected_thread": "T002"
+  },
+  {
+   "message_id": "t053-m4@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "RE: 项目进度同步 #053",
+   "from": [
+    "ivan@dev.studio"
+   ],
+   "to": [
+    "carol@mail.org"
+   ],
+   "cc": [],
+   "date": 1805405476,
+   "folder": "INBOX",
+   "expected_thread": "T053"
+  },
+  {
+   "message_id": "t044-m2@threads.example",
+   "in_reply_to": [
+    "t044-m1@threads.example"
+   ],
+   "references": [
+    "t044-m1@threads.example"
+   ],
+   "subject": "回复：Design sync #044（最终版）",
+   "from": [
+    "frank@outlook.com"
+   ],
+   "to": [
+    "grace@example.net"
+   ],
+   "cc": [],
+   "date": 1803642877,
+   "folder": "INBOX",
+   "expected_thread": "T044"
+  },
+  {
+   "message_id": "t059-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "版本发布计划 #059",
+   "from": [
+    "judy@lists.example.org"
+   ],
+   "to": [
+    "grace@example.net"
+   ],
+   "cc": [],
+   "date": 1806226440,
+   "folder": "INBOX",
+   "expected_thread": "T059"
+  },
+  {
+   "message_id": "t096-m2@threads.example",
+   "in_reply_to": [
+    "t096-m1@threads.example"
+   ],
+   "references": [
+    "t096-m1@threads.example"
+   ],
+   "subject": "Re: Budget review #096",
+   "from": [
+    "frank@outlook.com"
+   ],
+   "to": [
+    "judy@lists.example.org"
+   ],
+   "cc": [
+    "alice@example.com"
+   ],
+   "date": 1812628352,
+   "folder": "INBOX",
+   "expected_thread": "T096"
+  },
+  {
+   "message_id": "t085-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "合同评审意见 #085",
+   "from": [
+    "carol@mail.org"
+   ],
+   "to": [
+    "frank@outlook.com"
+   ],
+   "cc": [],
+   "date": 1810722368,
+   "folder": "INBOX",
+   "expected_thread": "T085"
+  },
+  {
+   "message_id": "t097-m2@threads.example",
+   "in_reply_to": [
+    "t097-m1@threads.example"
+   ],
+   "references": [
+    "t097-m1@threads.example"
+   ],
+   "subject": "Re: 合同评审意见 #097",
+   "from": [
+    "bob@acme.io"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [
+    "alice@example.com"
+   ],
+   "date": 1812784536,
+   "folder": "INBOX",
+   "expected_thread": "T097"
+  },
+  {
+   "message_id": "t029-m5@threads.example",
+   "in_reply_to": [
+    "t029-m4@threads.example"
+   ],
+   "references": [
+    "t029-m1@threads.example",
+    "t029-m2@threads.example",
+    "t029-m3@threads.example",
+    "t029-m4@threads.example"
+   ],
+   "subject": "Re: Re: 版本发布计划 #029",
+   "from": [
+    "ivan@dev.studio"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [],
+   "date": 1801184892,
+   "folder": "INBOX",
+   "expected_thread": "T029"
+  },
+  {
+   "message_id": "t091-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "通知 #091",
+   "from": [
+    "dave@corp.cn"
+   ],
+   "to": [
+    "bob@acme.io"
+   ],
+   "cc": [],
+   "date": 1819610377,
+   "folder": "INBOX",
+   "expected_thread": "T091"
+  },
+  {
+   "message_id": "t083-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "项目进度同步 #083",
+   "from": [
+    "frank@outlook.com"
+   ],
+   "to": [
+    "bob@acme.io"
+   ],
+   "cc": [],
+   "date": 1810373352,
+   "folder": "INBOX",
+   "expected_thread": "T083"
+  },
+  {
+   "message_id": "t014-m2@threads.example",
+   "in_reply_to": [
+    "t014-m1@threads.example"
+   ],
+   "references": [
+    "t014-m1@threads.example"
+   ],
+   "subject": "Re: Quarterly planning #014",
+   "from": [
+    "heidi@qq.com"
+   ],
+   "to": [
+    "grace@example.net"
+   ],
+   "cc": [],
+   "date": 1798496017,
+   "folder": "INBOX",
+   "expected_thread": "T014"
+  },
+  {
+   "message_id": "t058-m2@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Re: Roadmap draft #058",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "bob@acme.io"
+   ],
+   "cc": [],
+   "date": 1806172183,
+   "folder": "INBOX",
+   "expected_thread": "T058"
+  },
+  {
+   "message_id": "t077-m2@threads.example",
+   "in_reply_to": [
+    "t077-m1@threads.example"
+   ],
+   "references": [
+    "t077-m1@threads.example"
+   ],
+   "subject": "Re: 预算复核 #077",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "bob@acme.io"
+   ],
+   "cc": [],
+   "date": 1809356436,
+   "folder": "INBOX",
+   "expected_thread": "T077"
+  },
+  {
+   "message_id": "t090-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "通知 #090",
+   "from": [
+    "grace@example.net"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [],
+   "date": 1819330887,
+   "folder": "INBOX",
+   "expected_thread": "T090"
+  },
+  {
+   "message_id": "t095-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "通知 #095",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "judy@lists.example.org"
+   ],
+   "cc": [],
+   "date": 1820649819,
+   "folder": "INBOX",
+   "expected_thread": "T095"
+  },
+  {
+   "message_id": "t029-m4@threads.example",
+   "in_reply_to": [
+    "t029-m3@threads.example"
+   ],
+   "references": [
+    "t029-m1@threads.example",
+    "t029-m2@threads.example",
+    "t029-m3@threads.example"
+   ],
+   "subject": "Re: Re: 版本发布计划 #029",
+   "from": [
+    "dave@corp.cn"
+   ],
+   "to": [
+    "ivan@dev.studio"
+   ],
+   "cc": [],
+   "date": 1801160964,
+   "folder": "INBOX",
+   "expected_thread": "T029"
+  },
+  {
+   "message_id": "t048-m4@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Re: Vendor contract #048",
+   "from": [
+    "ivan@dev.studio"
+   ],
+   "to": [
+    "judy@lists.example.org"
+   ],
+   "cc": [],
+   "date": 1804729498,
+   "folder": "INBOX",
+   "expected_thread": "T048"
+  },
+  {
+   "message_id": "t023-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "项目进度同步 #023",
+   "from": [
+    "alice@example.com"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [],
+   "date": 1800017648,
+   "folder": "INBOX",
+   "expected_thread": "T023"
+  },
+  {
+   "message_id": "t068-m2@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "转发：Roadmap draft #068",
+   "from": [
+    "carol@mail.org"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [],
+   "date": 1807769666,
+   "folder": "INBOX",
+   "expected_thread": "T068_fwd",
+   "expected_thread_merged": "T068"
+  },
+  {
+   "message_id": "t004-m4@threads.example",
+   "in_reply_to": [
+    "t004-m3@threads.example"
+   ],
+   "references": [
+    "t004-m1@threads.example",
+    "t004-m2@threads.example",
+    "t004-m3@threads.example"
+   ],
+   "subject": "Re: Re: Vendor contract #004",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "judy@lists.example.org"
+   ],
+   "cc": [
+    "carol@mail.org"
+   ],
+   "date": 1796813251,
+   "folder": "INBOX",
+   "expected_thread": "T004"
+  },
+  {
+   "message_id": "t100-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Release checklist #100",
+   "from": [
+    "alice@example.com"
+   ],
+   "to": [
+    "grace@example.net"
+   ],
+   "cc": [],
+   "date": 1813306049,
+   "folder": "INBOX",
+   "expected_thread": "T100"
+  },
+  {
+   "message_id": "t014-m3@threads.example",
+   "in_reply_to": [
+    "t014-m2@threads.example"
+   ],
+   "references": [
+    "t014-m1@threads.example",
+    "t014-m2@threads.example"
+   ],
+   "subject": "Re: Re: Quarterly planning #014",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "grace@example.net"
+   ],
+   "cc": [],
+   "date": 1798532000,
+   "folder": "INBOX",
+   "expected_thread": "T014"
+  },
+  {
+   "message_id": "t012-m4@threads.example",
+   "in_reply_to": [
+    "t012-m3@threads.example"
+   ],
+   "references": [
+    "t012-m1@threads.example",
+    "t012-m2@threads.example",
+    "t012-m3@threads.example"
+   ],
+   "subject": "Re: Re: Roadmap draft #012",
+   "from": [
+    "bob@acme.io"
+   ],
+   "to": [
+    "grace@example.net"
+   ],
+   "cc": [],
+   "date": 1798205626,
+   "folder": "INBOX",
+   "expected_thread": "T012"
+  },
+  {
+   "message_id": "t039-m3@threads.example",
+   "in_reply_to": [
+    "t039-m2@threads.example"
+   ],
+   "references": [
+    "t039-m1@threads.example",
+    "t039-m2@threads.example"
+   ],
+   "subject": "回复：合同评审意见 #039（最终版）",
+   "from": [
+    "grace@example.net"
+   ],
+   "to": [
+    "erin@163.com"
+   ],
+   "cc": [],
+   "date": 1802810120,
+   "folder": "INBOX",
+   "expected_thread": "T039"
+  },
+  {
+   "message_id": "t036-m2@threads.example",
+   "in_reply_to": [
+    "t036-m1@threads.example"
+   ],
+   "references": [
+    "t036-m1@threads.example"
+   ],
+   "subject": "回复：Hiring loop #036（最终版）",
+   "from": [
+    "judy@lists.example.org"
+   ],
+   "to": [
+    "erin@163.com"
+   ],
+   "cc": [],
+   "date": 1802249814,
+   "folder": "INBOX",
+   "expected_thread": "T036"
+  },
+  {
+   "message_id": "t097-m3@threads.example",
+   "in_reply_to": [
+    "t097-m2@threads.example"
+   ],
+   "references": [
+    "t097-m1@threads.example",
+    "t097-m2@threads.example"
+   ],
+   "subject": "Re: 合同评审意见 #097",
+   "from": [
+    "alice@example.com"
+   ],
+   "to": [
+    "dave@corp.cn",
+    "bob@acme.io"
+   ],
+   "cc": [],
+   "date": 1812788136,
+   "folder": "INBOX",
+   "expected_thread": "T097"
+  },
+  {
+   "message_id": "t040-m4@threads.example",
+   "in_reply_to": [
+    "t040-m3@threads.example"
+   ],
+   "references": [
+    "t040-m1@threads.example",
+    "t040-m2@threads.example",
+    "t040-m3@threads.example"
+   ],
+   "subject": "Vendor contract #040 - revised",
+   "from": [
+    "heidi@qq.com"
+   ],
+   "to": [
+    "judy@lists.example.org"
+   ],
+   "cc": [],
+   "date": 1802945736,
+   "folder": "INBOX",
+   "expected_thread": "T040"
+  },
+  {
+   "message_id": "t024-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Quarterly planning #024",
+   "from": [
+    "alice@example.com"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [],
+   "date": 1800193471,
+   "folder": "INBOX",
+   "expected_thread": "T024"
+  },
+  {
+   "message_id": "t082-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Design sync #082",
+   "from": [
+    "dave@corp.cn"
+   ],
+   "to": [
+    "ivan@dev.studio"
+   ],
+   "cc": [],
+   "date": 1810211621,
+   "folder": "INBOX",
+   "expected_thread": "T082"
+  },
+  {
+   "message_id": "t016-m2@threads.example",
+   "in_reply_to": [
+    "t016-m1@threads.example"
+   ],
+   "references": [
+    "t016-m1@threads.example"
+   ],
+   "subject": "Re: Vendor contract #016",
+   "from": [
+    "grace@example.net"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [],
+   "date": 1798831429,
+   "folder": "INBOX",
+   "expected_thread": "T016"
+  },
+  {
+   "message_id": "t056-m2@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "RE: Design sync #056",
+   "from": [
+    "dave@corp.cn"
+   ],
+   "to": [
+    "frank@outlook.com"
+   ],
+   "cc": [],
+   "date": 1805797324,
+   "folder": "INBOX",
+   "expected_thread": "T056"
+  },
+  {
+   "message_id": "t039-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "合同评审意见 #039",
+   "from": [
+    "grace@example.net"
+   ],
+   "to": [
+    "erin@163.com"
+   ],
+   "cc": [],
+   "date": 1802776695,
+   "folder": "INBOX",
+   "expected_thread": "T039"
+  },
+  {
+   "message_id": "t024-m2@threads.example",
+   "in_reply_to": [
+    "t024-m1@threads.example"
+   ],
+   "references": [
+    "t024-m1@threads.example"
+   ],
+   "subject": "Re: Quarterly planning #024",
+   "from": [
+    "heidi@qq.com"
+   ],
+   "to": [
+    "erin@163.com"
+   ],
+   "cc": [
+    "alice@example.com"
+   ],
+   "date": 1800199443,
+   "folder": "INBOX",
+   "expected_thread": "T024"
+  },
+  {
+   "message_id": "t043-m3@threads.example",
+   "in_reply_to": [
+    "t043-m2@threads.example"
+   ],
+   "references": [
+    "t043-m1@threads.example",
+    "t043-m2@threads.example"
+   ],
+   "subject": "合同评审意见 #043 - revised",
+   "from": [
+    "frank@outlook.com"
+   ],
+   "to": [
+    "carol@mail.org"
+   ],
+   "cc": [],
+   "date": 1803467745,
+   "folder": "INBOX",
+   "expected_thread": "T043"
+  },
+  {
+   "message_id": "t098-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Quarterly planning #098",
+   "from": [
+    "grace@example.net"
+   ],
+   "to": [
+    "erin@163.com"
+   ],
+   "cc": [],
+   "date": 1812973386,
+   "folder": "INBOX",
+   "expected_thread": "T098"
+  },
+  {
+   "message_id": "t027-m3@threads.example",
+   "in_reply_to": [
+    "t027-m2@threads.example"
+   ],
+   "references": [
+    "t027-m1@threads.example",
+    "t027-m2@threads.example"
+   ],
+   "subject": "Re: Re: 项目进度同步 #027",
+   "from": [
+    "frank@outlook.com"
+   ],
+   "to": [
+    "alice@example.com"
+   ],
+   "cc": [],
+   "date": 1800763602,
+   "folder": "INBOX",
+   "expected_thread": "T027"
+  },
+  {
+   "message_id": "t005-m2@threads.example",
+   "in_reply_to": [
+    "t005-m1@threads.example"
+   ],
+   "references": [
+    "t005-m1@threads.example"
+   ],
+   "subject": "Re: 预算复核 #005",
+   "from": [
+    "heidi@qq.com"
+   ],
+   "to": [
+    "judy@lists.example.org"
+   ],
+   "cc": [],
+   "date": 1796903166,
+   "folder": "INBOX",
+   "expected_thread": "T005"
+  },
+  {
+   "message_id": "t001-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "合同评审意见 #001",
+   "from": [
+    "bob@acme.io"
+   ],
+   "to": [
+    "ivan@dev.studio"
+   ],
+   "cc": [
+    "heidi@qq.com"
+   ],
+   "date": 1796195031,
+   "folder": "INBOX",
+   "expected_thread": "T001"
+  },
+  {
+   "message_id": "t033-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "合同评审意见 #033",
+   "from": [
+    "ivan@dev.studio"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [],
+   "date": 1801752235,
+   "folder": "INBOX",
+   "expected_thread": "T033"
+  },
+  {
+   "message_id": "t060-m3@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "回复：Quarterly planning #060",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [],
+   "date": 1806548057,
+   "folder": "INBOX",
+   "expected_thread": "T060"
+  },
+  {
+   "message_id": "t006-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Release checklist #006",
+   "from": [
+    "frank@outlook.com"
+   ],
+   "to": [
+    "ivan@dev.studio"
+   ],
+   "cc": [],
+   "date": 1797100000,
+   "folder": "INBOX",
+   "expected_thread": "T006"
+  },
+  {
+   "message_id": "t048-m3@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Re: Vendor contract #048",
+   "from": [
+    "judy@lists.example.org"
+   ],
+   "to": [
+    "ivan@dev.studio"
+   ],
+   "cc": [],
+   "date": 1804630700,
+   "folder": "INBOX",
+   "expected_thread": "T048"
+  },
+  {
+   "message_id": "t022-m3@threads.example",
+   "in_reply_to": [
+    "t022-m2@threads.example"
+   ],
+   "references": [
+    "t022-m1@threads.example",
+    "t022-m2@threads.example"
+   ],
+   "subject": "Re: Re: Vendor contract #022",
+   "from": [
+    "carol@mail.org"
+   ],
+   "to": [
+    "heidi@qq.com"
+   ],
+   "cc": [],
+   "date": 1799871707,
+   "folder": "INBOX",
+   "expected_thread": "T022"
+  },
+  {
+   "message_id": "t022-m2@threads.example",
+   "in_reply_to": [
+    "t022-m1@threads.example"
+   ],
+   "references": [
+    "t022-m1@threads.example"
+   ],
+   "subject": "Re: Vendor contract #022",
+   "from": [
+    "heidi@qq.com"
+   ],
+   "to": [
+    "carol@mail.org"
+   ],
+   "cc": [],
+   "date": 1799859852,
+   "folder": "INBOX",
+   "expected_thread": "T022"
+  },
+  {
+   "message_id": "t026-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Budget review #026",
+   "from": [
+    "alice@example.com"
+   ],
+   "to": [
+    "heidi@qq.com"
+   ],
+   "cc": [],
+   "date": 1800533002,
+   "folder": "INBOX",
+   "expected_thread": "T026"
+  },
+  {
+   "message_id": "t027-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "项目进度同步 #027",
+   "from": [
+    "alice@example.com"
+   ],
+   "to": [
+    "ivan@dev.studio"
+   ],
+   "cc": [],
+   "date": 1800721427,
+   "folder": "INBOX",
+   "expected_thread": "T027"
+  },
+  {
+   "message_id": "t001-m2@threads.example",
+   "in_reply_to": [
+    "t001-m1@threads.example"
+   ],
+   "references": [
+    "t001-m1@threads.example"
+   ],
+   "subject": "Re: 合同评审意见 #001",
+   "from": [
+    "heidi@qq.com"
+   ],
+   "to": [
+    "ivan@dev.studio"
+   ],
+   "cc": [],
+   "date": 1796231019,
+   "folder": "INBOX",
+   "expected_thread": "T001"
+  },
+  {
+   "message_id": "t043-m2@threads.example",
+   "in_reply_to": [
+    "t043-m1@threads.example"
+   ],
+   "references": [
+    "t043-m1@threads.example"
+   ],
+   "subject": "合同评审意见 #043 - revised",
+   "from": [
+    "carol@mail.org"
+   ],
+   "to": [
+    "frank@outlook.com"
+   ],
+   "cc": [],
+   "date": 1803459334,
+   "folder": "INBOX",
+   "expected_thread": "T043"
+  },
+  {
+   "message_id": "t011-m3@threads.example",
+   "in_reply_to": [
+    "t011-m2@threads.example"
+   ],
+   "references": [
+    "t011-m1@threads.example",
+    "t011-m2@threads.example"
+   ],
+   "subject": "Re: Re: 供应商报价 #011",
+   "from": [
+    "alice@example.com"
+   ],
+   "to": [
+    "judy@lists.example.org"
+   ],
+   "cc": [],
+   "date": 1797964391,
+   "folder": "INBOX",
+   "expected_thread": "T011"
+  },
+  {
+   "message_id": "t003-m4@threads.example",
+   "in_reply_to": [
+    "t003-m3@threads.example"
+   ],
+   "references": [
+    "t003-m1@threads.example",
+    "t003-m2@threads.example",
+    "t003-m3@threads.example"
+   ],
+   "subject": "Re: Re: 项目进度同步 #003",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [
+    "alice@example.com"
+   ],
+   "date": 1796654302,
+   "folder": "INBOX",
+   "expected_thread": "T003"
+  },
+  {
+   "message_id": "t048-m2@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "RE: Vendor contract #048",
+   "from": [
+    "ivan@dev.studio"
+   ],
+   "to": [
+    "judy@lists.example.org"
+   ],
+   "cc": [],
+   "date": 1804509392,
+   "folder": "INBOX",
+   "expected_thread": "T048"
+  },
+  {
+   "message_id": "t093-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "通知 #093",
+   "from": [
+    "dave@corp.cn"
+   ],
+   "to": [
+    "erin@163.com"
+   ],
+   "cc": [],
+   "date": 1820140254,
+   "folder": "INBOX",
+   "expected_thread": "T093"
+  },
+  {
+   "message_id": "t055-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "供应商报价 #055",
+   "from": [
+    "bob@acme.io"
+   ],
+   "to": [
+    "carol@mail.org"
+   ],
+   "cc": [],
+   "date": 1805623354,
+   "folder": "INBOX",
+   "expected_thread": "T055"
+  },
+  {
+   "message_id": "t035-m4@threads.example",
+   "in_reply_to": [
+    "t035-m3@threads.example"
+   ],
+   "references": [
+    "t035-m1@threads.example",
+    "t035-m2@threads.example",
+    "t035-m3@threads.example"
+   ],
+   "subject": "Re: 合同评审意见 #035 v2",
+   "from": [
+    "judy@lists.example.org"
+   ],
+   "to": [
+    "frank@outlook.com"
+   ],
+   "cc": [],
+   "date": 1802093812,
+   "folder": "INBOX",
+   "expected_thread": "T035"
+  },
+  {
+   "message_id": "t084-m2@threads.example",
+   "in_reply_to": [
+    "t084-m1@threads.example"
+   ],
+   "references": [
+    "t084-m1@threads.example"
+   ],
+   "subject": "Re: Release checklist #084",
+   "from": [
+    "ivan@dev.studio"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [],
+   "date": 1810538227,
+   "folder": "INBOX",
+   "expected_thread": "T084"
+  },
+  {
+   "message_id": "t096-m3@threads.example",
+   "in_reply_to": [
+    "t096-m2@threads.example"
+   ],
+   "references": [
+    "t096-m1@threads.example",
+    "t096-m2@threads.example"
+   ],
+   "subject": "Re: Budget review #096",
+   "from": [
+    "alice@example.com"
+   ],
+   "to": [
+    "judy@lists.example.org",
+    "frank@outlook.com"
+   ],
+   "cc": [],
+   "date": 1812631952,
+   "folder": "INBOX",
+   "expected_thread": "T096"
+  },
+  {
+   "message_id": "t066-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Design sync #066",
+   "from": [
+    "judy@lists.example.org"
+   ],
+   "to": [
+    "ivan@dev.studio"
+   ],
+   "cc": [],
+   "date": 1807436542,
+   "folder": "INBOX",
+   "expected_thread": "T066"
+  },
+  {
+   "message_id": "t097-m4@threads.example",
+   "in_reply_to": [
+    "t097-m3@threads.example"
+   ],
+   "references": [
+    "t097-m1@threads.example",
+    "t097-m2@threads.example",
+    "t097-m3@threads.example"
+   ],
+   "subject": "Re: 合同评审意见 #097",
+   "from": [
+    "dave@corp.cn"
+   ],
+   "to": [
+    "bob@acme.io",
+    "alice@example.com"
+   ],
+   "cc": [],
+   "date": 1812791736,
+   "folder": "INBOX",
+   "expected_thread": "T097"
+  },
+  {
+   "message_id": "t040-m2@threads.example",
+   "in_reply_to": [
+    "t040-m1@threads.example"
+   ],
+   "references": [
+    "t040-m1@threads.example"
+   ],
+   "subject": "回复：Vendor contract #040（最终版）",
+   "from": [
+    "judy@lists.example.org"
+   ],
+   "to": [
+    "ivan@dev.studio"
+   ],
+   "cc": [],
+   "date": 1802931898,
+   "folder": "INBOX",
+   "expected_thread": "T040"
+  },
+  {
+   "message_id": "t078-m3@threads.example",
+   "in_reply_to": [
+    "t078-m2@threads.example"
+   ],
+   "references": [
+    "t078-m1@threads.example",
+    "t078-m2@threads.example"
+   ],
+   "subject": "Re: Design sync #078",
+   "from": [
+    "grace@example.net"
+   ],
+   "to": [
+    "frank@outlook.com"
+   ],
+   "cc": [],
+   "date": 1809504202,
+   "folder": "已发送",
+   "expected_thread": "T078"
+  },
+  {
+   "message_id": "t062-m2@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "FW: Office move #062",
+   "from": [
+    "judy@lists.example.org"
+   ],
+   "to": [
+    "grace@example.net"
+   ],
+   "cc": [],
+   "date": 1806750171,
+   "folder": "INBOX",
+   "expected_thread": "T062_fwd",
+   "expected_thread_merged": "T062"
+  },
+  {
+   "message_id": "t039-m2@threads.example",
+   "in_reply_to": [
+    "t039-m1@threads.example"
+   ],
+   "references": [
+    "t039-m1@threads.example"
+   ],
+   "subject": "Re: 合同评审意见 #039 v2",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "grace@example.net"
+   ],
+   "cc": [],
+   "date": 1802794264,
+   "folder": "INBOX",
+   "expected_thread": "T039"
+  },
+  {
+   "message_id": "t054-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Quarterly planning #054",
+   "from": [
+    "grace@example.net"
+   ],
+   "to": [
+    "ivan@dev.studio"
+   ],
+   "cc": [],
+   "date": 1805474384,
+   "folder": "INBOX",
+   "expected_thread": "T054"
+  },
+  {
+   "message_id": "t008-m4@threads.example",
+   "in_reply_to": [
+    "t008-m3@threads.example"
+   ],
+   "references": [
+    "t008-m1@threads.example",
+    "t008-m2@threads.example",
+    "t008-m3@threads.example"
+   ],
+   "subject": "Re: Re: Roadmap draft #008",
+   "from": [
+    "heidi@qq.com"
+   ],
+   "to": [
+    "erin@163.com"
+   ],
+   "cc": [
+    "dave@corp.cn"
+   ],
+   "date": 1797488157,
+   "folder": "INBOX",
+   "expected_thread": "T008"
+  },
+  {
+   "message_id": "t097-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "合同评审意见 #097",
+   "from": [
+    "dave@corp.cn"
+   ],
+   "to": [
+    "bob@acme.io"
+   ],
+   "cc": [],
+   "date": 1812780936,
+   "folder": "INBOX",
+   "expected_thread": "T097"
+  },
+  {
+   "message_id": "t047-m2@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "RE: 预算复核 #047",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "carol@mail.org"
+   ],
+   "cc": [],
+   "date": 1804279947,
+   "folder": "INBOX",
+   "expected_thread": "T047"
+  },
+  {
+   "message_id": "t067-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "供应商报价 #067",
+   "from": [
+    "alice@example.com"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [],
+   "date": 1807612643,
+   "folder": "INBOX",
+   "expected_thread": "T067"
+  },
+  {
+   "message_id": "t040-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Vendor contract #040",
+   "from": [
+    "heidi@qq.com"
+   ],
+   "to": [
+    "judy@lists.example.org"
+   ],
+   "cc": [],
+   "date": 1802920628,
+   "folder": "INBOX",
+   "expected_thread": "T040"
+  },
+  {
+   "message_id": "t035-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "合同评审意见 #035",
+   "from": [
+    "frank@outlook.com"
+   ],
+   "to": [
+    "judy@lists.example.org"
+   ],
+   "cc": [],
+   "date": 1802061279,
+   "folder": "INBOX",
+   "expected_thread": "T035"
+  },
+  {
+   "message_id": "t099-m3@threads.example",
+   "in_reply_to": [
+    "t099-m2@threads.example"
+   ],
+   "references": [
+    "t099-m1@threads.example",
+    "t099-m2@threads.example"
+   ],
+   "subject": "Re: 版本发布计划 #099",
+   "from": [
+    "alice@example.com"
+   ],
+   "to": [
+    "carol@mail.org",
+    "judy@lists.example.org"
+   ],
+   "cc": [],
+   "date": 1813144743,
+   "folder": "INBOX",
+   "expected_thread": "T099"
+  },
+  {
+   "message_id": "t074-m2@threads.example",
+   "in_reply_to": [
+    "t074-m1@threads.example"
+   ],
+   "references": [
+    "t074-m1@threads.example"
+   ],
+   "subject": "Re: Budget review #074",
+   "from": [
+    "alice@example.com"
+   ],
+   "to": [
+    "erin@163.com"
+   ],
+   "cc": [],
+   "date": 1808841206,
+   "folder": "INBOX",
+   "expected_thread": "T074"
+  },
+  {
+   "message_id": "t055-m3@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "回复：供应商报价 #055",
+   "from": [
+    "bob@acme.io"
+   ],
+   "to": [
+    "carol@mail.org"
+   ],
+   "cc": [],
+   "date": 1805759215,
+   "folder": "INBOX",
+   "expected_thread": "T055"
+  },
+  {
+   "message_id": "t017-m2@threads.example",
+   "in_reply_to": [
+    "t017-m1@threads.example"
+   ],
+   "references": [
+    "t017-m1@threads.example"
+   ],
+   "subject": "Re: 版本发布计划 #017",
+   "from": [
+    "bob@acme.io"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [],
+   "date": 1798990063,
+   "folder": "INBOX",
+   "expected_thread": "T017"
+  },
+  {
+   "message_id": "t051-m2@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "回复：版本发布计划 #051",
+   "from": [
+    "ivan@dev.studio"
+   ],
+   "to": [
+    "carol@mail.org"
+   ],
+   "cc": [],
+   "date": 1804942658,
+   "folder": "INBOX",
+   "expected_thread": "T051"
+  },
+  {
+   "message_id": "t061-m2@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "转发：合同评审意见 #061",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "frank@outlook.com"
+   ],
+   "cc": [],
+   "date": 1806573702,
+   "folder": "INBOX",
+   "expected_thread": "T061_fwd",
+   "expected_thread_merged": "T061"
+  },
+  {
+   "message_id": "t067-m2@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "FW: 供应商报价 #067",
+   "from": [
+    "alice@example.com"
+   ],
+   "to": [
+    "carol@mail.org"
+   ],
+   "cc": [],
+   "date": 1807619058,
+   "folder": "INBOX",
+   "expected_thread": "T067_fwd",
+   "expected_thread_merged": "T067"
+  },
+  {
+   "message_id": "t054-m2@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Re: Quarterly planning #054",
+   "from": [
+    "ivan@dev.studio"
+   ],
+   "to": [
+    "grace@example.net"
+   ],
+   "cc": [],
+   "date": 1805525629,
+   "folder": "INBOX",
+   "expected_thread": "T054"
+  },
+  {
+   "message_id": "t008-m2@threads.example",
+   "in_reply_to": [
+    "t008-m1@threads.example"
+   ],
+   "references": [
+    "t008-m1@threads.example"
+   ],
+   "subject": "Re: Roadmap draft #008",
+   "from": [
+    "dave@corp.cn"
+   ],
+   "to": [
+    "heidi@qq.com"
+   ],
+   "cc": [],
+   "date": 1797447655,
+   "folder": "INBOX",
+   "expected_thread": "T008"
+  },
+  {
+   "message_id": "t018-m3@threads.example",
+   "in_reply_to": [
+    "t018-m2@threads.example"
+   ],
+   "references": [
+    "t018-m1@threads.example",
+    "t018-m2@threads.example"
+   ],
+   "subject": "Re: Re: Vendor contract #018",
+   "from": [
+    "grace@example.net"
+   ],
+   "to": [
+    "erin@163.com"
+   ],
+   "cc": [
+    "ivan@dev.studio"
+   ],
+   "date": 1799191880,
+   "folder": "INBOX",
+   "expected_thread": "T018"
+  },
+  {
+   "message_id": "t001-m3@threads.example",
+   "in_reply_to": [
+    "t001-m2@threads.example"
+   ],
+   "references": [
+    "t001-m1@threads.example",
+    "t001-m2@threads.example"
+   ],
+   "subject": "Re: Re: 合同评审意见 #001",
+   "from": [
+    "judy@lists.example.org"
+   ],
+   "to": [
+    "bob@acme.io"
+   ],
+   "cc": [],
+   "date": 1796242589,
+   "folder": "INBOX",
+   "expected_thread": "T001"
+  },
+  {
+   "message_id": "t050-m3@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "RE: Hiring loop #050",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "carol@mail.org"
+   ],
+   "cc": [],
+   "date": 1804840902,
+   "folder": "INBOX",
+   "expected_thread": "T050"
+  },
+  {
+   "message_id": "t088-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "通知 #088",
+   "from": [
+    "bob@acme.io"
+   ],
+   "to": [
+    "ivan@dev.studio"
+   ],
+   "cc": [],
+   "date": 1818836591,
+   "folder": "INBOX",
+   "expected_thread": "T088"
+  },
+  {
+   "message_id": "t045-m4@threads.example",
+   "in_reply_to": [
+    "t045-m3@threads.example"
+   ],
+   "references": [
+    "t045-m1@threads.example",
+    "t045-m2@threads.example",
+    "t045-m3@threads.example"
+   ],
+   "subject": "项目进度同步 #045 - revised",
+   "from": [
+    "dave@corp.cn"
+   ],
+   "to": [
+    "carol@mail.org"
+   ],
+   "cc": [],
+   "date": 1803864300,
+   "folder": "INBOX",
+   "expected_thread": "T045"
+  },
+  {
+   "message_id": "t027-m2@threads.example",
+   "in_reply_to": [
+    "t027-m1@threads.example"
+   ],
+   "references": [
+    "t027-m1@threads.example"
+   ],
+   "subject": "Re: 项目进度同步 #027",
+   "from": [
+    "ivan@dev.studio"
+   ],
+   "to": [
+    "alice@example.com"
+   ],
+   "cc": [],
+   "date": 1800750938,
+   "folder": "INBOX",
+   "expected_thread": "T027"
+  },
+  {
+   "message_id": "t055-m4@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "RE: 供应商报价 #055",
+   "from": [
+    "carol@mail.org"
+   ],
+   "to": [
+    "bob@acme.io"
+   ],
+   "cc": [],
+   "date": 1805873685,
+   "folder": "INBOX",
+   "expected_thread": "T055"
+  },
+  {
+   "message_id": "t078-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Design sync #078",
+   "from": [
+    "frank@outlook.com"
+   ],
+   "to": [
+    "alice@example.com"
+   ],
+   "cc": [],
+   "date": 1809492564,
+   "folder": "INBOX",
+   "expected_thread": "T078"
+  },
+  {
+   "message_id": "t020-m2@threads.example",
+   "in_reply_to": [
+    "t020-m1@threads.example"
+   ],
+   "references": [
+    "t020-m1@threads.example"
+   ],
+   "subject": "Re: Hiring loop #020",
+   "from": [
+    "heidi@qq.com"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [],
+   "date": 1799554043,
+   "folder": "INBOX",
+   "expected_thread": "T020"
+  },
+  {
+   "message_id": "t081-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "供应商报价 #081",
+   "from": [
+    "frank@outlook.com"
+   ],
+   "to": [
+    "heidi@qq.com"
+   ],
+   "cc": [],
+   "date": 1810009427,
+   "folder": "INBOX",
+   "expected_thread": "T081"
+  },
+  {
+   "message_id": "t042-m3@threads.example",
+   "in_reply_to": [
+    "t042-m2@threads.example"
+   ],
+   "references": [
+    "t042-m1@threads.example",
+    "t042-m2@threads.example"
+   ],
+   "subject": "Roadmap draft #042 - revised",
+   "from": [
+    "frank@outlook.com"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [],
+   "date": 1803317929,
+   "folder": "INBOX",
+   "expected_thread": "T042"
+  },
+  {
+   "message_id": "t009-m2@threads.example",
+   "in_reply_to": [
+    "t009-m1@threads.example"
+   ],
+   "references": [
+    "t009-m1@threads.example"
+   ],
+   "subject": "Re: 项目进度同步 #009",
+   "from": [
+    "bob@acme.io"
+   ],
+   "to": [
+    "alice@example.com"
+   ],
+   "cc": [],
+   "date": 1797609258,
+   "folder": "INBOX",
+   "expected_thread": "T009"
+  },
+  {
+   "message_id": "t076-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Budget review #076",
+   "from": [
+    "judy@lists.example.org"
+   ],
+   "to": [
+    "alice@example.com"
+   ],
+   "cc": [],
+   "date": 1809189008,
+   "folder": "已发送",
+   "expected_thread": "T076"
+  },
+  {
+   "message_id": "t043-m4@threads.example",
+   "in_reply_to": [
+    "t043-m3@threads.example"
+   ],
+   "references": [
+    "t043-m1@threads.example",
+    "t043-m2@threads.example",
+    "t043-m3@threads.example"
+   ],
+   "subject": "回复：合同评审意见 #043（最终版）",
+   "from": [
+    "carol@mail.org"
+   ],
+   "to": [
+    "frank@outlook.com"
+   ],
+   "cc": [],
+   "date": 1803473435,
+   "folder": "INBOX",
+   "expected_thread": "T043"
+  },
+  {
+   "message_id": "t017-m3@threads.example",
+   "in_reply_to": [
+    "t017-m2@threads.example"
+   ],
+   "references": [
+    "t017-m1@threads.example",
+    "t017-m2@threads.example"
+   ],
+   "subject": "Re: Re: 版本发布计划 #017",
+   "from": [
+    "dave@corp.cn"
+   ],
+   "to": [
+    "bob@acme.io"
+   ],
+   "cc": [],
+   "date": 1799005073,
+   "folder": "INBOX",
+   "expected_thread": "T017"
+  },
+  {
+   "message_id": "t056-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Design sync #056",
+   "from": [
+    "alice@example.com"
+   ],
+   "to": [
+    "frank@outlook.com"
+   ],
+   "cc": [],
+   "date": 1805745048,
+   "folder": "INBOX",
+   "expected_thread": "T056"
+  },
+  {
+   "message_id": "t089-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "通知 #089",
+   "from": [
+    "frank@outlook.com"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [],
+   "date": 1819093273,
+   "folder": "INBOX",
+   "expected_thread": "T089"
+  },
+  {
+   "message_id": "t082-m2@threads.example",
+   "in_reply_to": [
+    "t082-m1@threads.example"
+   ],
+   "references": [
+    "t082-m1@threads.example"
+   ],
+   "subject": "Re: Design sync #082",
+   "from": [
+    "ivan@dev.studio"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [],
+   "date": 1810219903,
+   "folder": "INBOX",
+   "expected_thread": "T082"
+  },
+  {
+   "message_id": "t038-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Hiring loop #038",
+   "from": [
+    "dave@corp.cn"
+   ],
+   "to": [
+    "ivan@dev.studio"
+   ],
+   "cc": [],
+   "date": 1802594360,
+   "folder": "INBOX",
+   "expected_thread": "T038"
+  },
+  {
+   "message_id": "t079-m3@threads.example",
+   "in_reply_to": [
+    "t079-m2@threads.example"
+   ],
+   "references": [
+    "t079-m1@threads.example",
+    "t079-m2@threads.example"
+   ],
+   "subject": "Re: 预算复核 #079",
+   "from": [
+    "frank@outlook.com"
+   ],
+   "to": [
+    "ivan@dev.studio"
+   ],
+   "cc": [],
+   "date": 1809724532,
+   "folder": "INBOX",
+   "expected_thread": "T079"
+  },
+  {
+   "message_id": "t036-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Hiring loop #036",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "judy@lists.example.org"
+   ],
+   "cc": [],
+   "date": 1802244727,
+   "folder": "INBOX",
+   "expected_thread": "T036"
+  },
+  {
+   "message_id": "t084-m3@threads.example",
+   "in_reply_to": [
+    "t084-m2@threads.example"
+   ],
+   "references": [
+    "t084-m1@threads.example",
+    "t084-m2@threads.example"
+   ],
+   "subject": "Re: Release checklist #084",
+   "from": [
+    "grace@example.net"
+   ],
+   "to": [
+    "ivan@dev.studio"
+   ],
+   "cc": [],
+   "date": 1810544248,
+   "folder": "INBOX",
+   "expected_thread": "T084"
+  },
+  {
+   "message_id": "t073-m2@threads.example",
+   "in_reply_to": [
+    "t073-m1@threads.example"
+   ],
+   "references": [
+    "t073-m1@threads.example"
+   ],
+   "subject": "Re: 周报汇总 #073",
+   "from": [
+    "alice@example.com"
+   ],
+   "to": [
+    "ivan@dev.studio"
+   ],
+   "cc": [],
+   "date": 1808639221,
+   "folder": "INBOX",
+   "expected_thread": "T073"
+  },
+  {
+   "message_id": "t019-m2@threads.example",
+   "in_reply_to": [
+    "t019-m1@threads.example"
+   ],
+   "references": [
+    "t019-m1@threads.example"
+   ],
+   "subject": "Re: 供应商报价 #019",
+   "from": [
+    "carol@mail.org"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [],
+   "date": 1799362706,
+   "folder": "INBOX",
+   "expected_thread": "T019"
+  },
+  {
+   "message_id": "t071-m2@threads.example",
+   "in_reply_to": [
+    "t071-m1@threads.example"
+   ],
+   "references": [
+    "t071-m1@threads.example"
+   ],
+   "subject": "Re: 周报汇总 #071",
+   "from": [
+    "alice@example.com"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [],
+   "date": 1808331262,
+   "folder": "INBOX",
+   "expected_thread": "T071"
+  },
+  {
+   "message_id": "t013-m2@threads.example",
+   "in_reply_to": [
+    "t013-m1@threads.example"
+   ],
+   "references": [
+    "t013-m1@threads.example"
+   ],
+   "subject": "Re: 项目进度同步 #013",
+   "from": [
+    "heidi@qq.com"
+   ],
+   "to": [
+    "grace@example.net"
+   ],
+   "cc": [],
+   "date": 1798350024,
+   "folder": "INBOX",
+   "expected_thread": "T013"
+  },
+  {
+   "message_id": "t031-m3@threads.example",
+   "in_reply_to": [
+    "t031-m2@threads.example"
+   ],
+   "references": [
+    "t031-m1@threads.example",
+    "t031-m2@threads.example"
+   ],
+   "subject": "版本发布计划 #031 - revised",
+   "from": [
+    "grace@example.net"
+   ],
+   "to": [
+    "alice@example.com"
+   ],
+   "cc": [],
+   "date": 1801397391,
+   "folder": "INBOX",
+   "expected_thread": "T031"
+  },
+  {
+   "message_id": "t035-m2@threads.example",
+   "in_reply_to": [
+    "t035-m1@threads.example"
+   ],
+   "references": [
+    "t035-m1@threads.example"
+   ],
+   "subject": "回复：合同评审意见 #035（最终版）",
+   "from": [
+    "ivan@dev.studio"
+   ],
+   "to": [
+    "frank@outlook.com"
+   ],
+   "cc": [],
+   "date": 1802066022,
+   "folder": "INBOX",
+   "expected_thread": "T035"
+  },
+  {
+   "message_id": "t033-m3@threads.example",
+   "in_reply_to": [
+    "t033-m2@threads.example"
+   ],
+   "references": [
+    "t033-m1@threads.example",
+    "t033-m2@threads.example"
+   ],
+   "subject": "回复：合同评审意见 #033（最终版）",
+   "from": [
+    "ivan@dev.studio"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [],
+   "date": 1801783594,
+   "folder": "INBOX",
+   "expected_thread": "T033"
+  },
+  {
+   "message_id": "t002-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Release checklist #002",
+   "from": [
+    "alice@example.com"
+   ],
+   "to": [
+    "grace@example.net"
+   ],
+   "cc": [],
+   "date": 1796418938,
+   "folder": "INBOX",
+   "expected_thread": "T002"
+  },
+  {
+   "message_id": "t098-m4@threads.example",
+   "in_reply_to": [
+    "t098-m3@threads.example"
+   ],
+   "references": [
+    "t098-m1@threads.example",
+    "t098-m2@threads.example",
+    "t098-m3@threads.example"
+   ],
+   "subject": "Re: Quarterly planning #098",
+   "from": [
+    "grace@example.net"
+   ],
+   "to": [
+    "erin@163.com",
+    "alice@example.com"
+   ],
+   "cc": [],
+   "date": 1812984186,
+   "folder": "INBOX",
+   "expected_thread": "T098"
+  },
+  {
+   "message_id": "t098-m3@threads.example",
+   "in_reply_to": [
+    "t098-m2@threads.example"
+   ],
+   "references": [
+    "t098-m1@threads.example",
+    "t098-m2@threads.example"
+   ],
+   "subject": "Re: Quarterly planning #098",
+   "from": [
+    "alice@example.com"
+   ],
+   "to": [
+    "grace@example.net",
+    "erin@163.com"
+   ],
+   "cc": [],
+   "date": 1812980586,
+   "folder": "INBOX",
+   "expected_thread": "T098"
+  },
+  {
+   "message_id": "t064-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Quarterly planning #064",
+   "from": [
+    "judy@lists.example.org"
+   ],
+   "to": [
+    "carol@mail.org"
+   ],
+   "cc": [],
+   "date": 1807069546,
+   "folder": "INBOX",
+   "expected_thread": "T064"
+  },
+  {
+   "message_id": "t053-m2@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Re: 项目进度同步 #053",
+   "from": [
+    "bob@acme.io"
+   ],
+   "to": [
+    "carol@mail.org"
+   ],
+   "cc": [],
+   "date": 1805276337,
+   "folder": "INBOX",
+   "expected_thread": "T053"
+  },
+  {
+   "message_id": "t064-m2@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "FW: Quarterly planning #064",
+   "from": [
+    "judy@lists.example.org"
+   ],
+   "to": [
+    "carol@mail.org"
+   ],
+   "cc": [],
+   "date": 1807078147,
+   "folder": "INBOX",
+   "expected_thread": "T064_fwd",
+   "expected_thread_merged": "T064"
+  },
+  {
+   "message_id": "t078-m3@threads.example",
+   "in_reply_to": [
+    "t078-m2@threads.example"
+   ],
+   "references": [
+    "t078-m1@threads.example",
+    "t078-m2@threads.example"
+   ],
+   "subject": "Re: Design sync #078",
+   "from": [
+    "grace@example.net"
+   ],
+   "to": [
+    "frank@outlook.com"
+   ],
+   "cc": [],
+   "date": 1809504202,
+   "folder": "INBOX",
+   "expected_thread": "T078"
+  },
+  {
+   "message_id": "t034-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Release checklist #034",
+   "from": [
+    "grace@example.net"
+   ],
+   "to": [
+    "ivan@dev.studio"
+   ],
+   "cc": [],
+   "date": 1801907818,
+   "folder": "INBOX",
+   "expected_thread": "T034"
+  },
+  {
+   "message_id": "t007-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "预算复核 #007",
+   "from": [
+    "bob@acme.io"
+   ],
+   "to": [
+    "grace@example.net"
+   ],
+   "cc": [],
+   "date": 1797247126,
+   "folder": "INBOX",
+   "expected_thread": "T007"
+  },
+  {
+   "message_id": "t049-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "版本发布计划 #049",
+   "from": [
+    "ivan@dev.studio"
+   ],
+   "to": [
+    "erin@163.com"
+   ],
+   "cc": [],
+   "date": 1804500421,
+   "folder": "INBOX",
+   "expected_thread": "T049"
+  },
+  {
+   "message_id": "t048-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Vendor contract #048",
+   "from": [
+    "judy@lists.example.org"
+   ],
+   "to": [
+    "ivan@dev.studio"
+   ],
+   "cc": [],
+   "date": 1804434114,
+   "folder": "INBOX",
+   "expected_thread": "T048"
+  },
+  {
+   "message_id": "t074-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Budget review #074",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "grace@example.net"
+   ],
+   "cc": [],
+   "date": 1808827194,
+   "folder": "INBOX",
+   "expected_thread": "T074"
+  },
+  {
+   "message_id": "t072-m3@threads.example",
+   "in_reply_to": [
+    "t072-m2@threads.example"
+   ],
+   "references": [
+    "t072-m1@threads.example",
+    "t072-m2@threads.example"
+   ],
+   "subject": "Re: Design sync #072",
+   "from": [
+    "frank@outlook.com"
+   ],
+   "to": [
+    "carol@mail.org"
+   ],
+   "cc": [],
+   "date": 1808491578,
+   "folder": "INBOX",
+   "expected_thread": "T072"
+  },
+  {
+   "message_id": "t006-m2@threads.example",
+   "in_reply_to": [
+    "t006-m1@threads.example"
+   ],
+   "references": [
+    "t006-m1@threads.example"
+   ],
+   "subject": "Re: Release checklist #006",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "frank@outlook.com"
+   ],
+   "cc": [
+    "bob@acme.io"
+   ],
+   "date": 1797112183,
+   "folder": "INBOX",
+   "expected_thread": "T006"
+  },
+  {
+   "message_id": "t011-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "供应商报价 #011",
+   "from": [
+    "grace@example.net"
+   ],
+   "to": [
+    "judy@lists.example.org"
+   ],
+   "cc": [],
+   "date": 1797935048,
+   "folder": "INBOX",
+   "expected_thread": "T011"
+  },
+  {
+   "message_id": "t004-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Vendor contract #004",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "carol@mail.org"
+   ],
+   "cc": [],
+   "date": 1796741793,
+   "folder": "INBOX",
+   "expected_thread": "T004"
+  },
+  {
+   "message_id": "t031-m2@threads.example",
+   "in_reply_to": [
+    "t031-m1@threads.example"
+   ],
+   "references": [
+    "t031-m1@threads.example"
+   ],
+   "subject": "版本发布计划 #031 - revised",
+   "from": [
+    "alice@example.com"
+   ],
+   "to": [
+    "grace@example.net"
+   ],
+   "cc": [],
+   "date": 1801393018,
+   "folder": "INBOX",
+   "expected_thread": "T031"
+  },
+  {
+   "message_id": "t003-m2@threads.example",
+   "in_reply_to": [
+    "t003-m1@threads.example"
+   ],
+   "references": [
+    "t003-m1@threads.example"
+   ],
+   "subject": "Re: 项目进度同步 #003",
+   "from": [
+    "judy@lists.example.org"
+   ],
+   "to": [
+    "erin@163.com"
+   ],
+   "cc": [
+    "alice@example.com"
+   ],
+   "date": 1796602526,
+   "folder": "INBOX",
+   "expected_thread": "T003"
+  },
+  {
+   "message_id": "t016-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Vendor contract #016",
+   "from": [
+    "bob@acme.io"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [],
+   "date": 1798805998,
+   "folder": "INBOX",
+   "expected_thread": "T016"
+  },
+  {
+   "message_id": "t044-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Design sync #044",
+   "from": [
+    "carol@mail.org"
+   ],
+   "to": [
+    "grace@example.net"
+   ],
+   "cc": [],
+   "date": 1803629424,
+   "folder": "INBOX",
+   "expected_thread": "T044"
+  },
+  {
+   "message_id": "t046-m2@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "回复：Vendor contract #046",
+   "from": [
+    "bob@acme.io"
+   ],
+   "to": [
+    "frank@outlook.com"
+   ],
+   "cc": [],
+   "date": 1804047823,
+   "folder": "INBOX",
+   "expected_thread": "T046"
+  },
+  {
+   "message_id": "t003-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "项目进度同步 #003",
+   "from": [
+    "dave@corp.cn"
+   ],
+   "to": [
+    "erin@163.com"
+   ],
+   "cc": [],
+   "date": 1796559425,
+   "folder": "INBOX",
+   "expected_thread": "T003"
+  },
+  {
+   "message_id": "t005-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "预算复核 #005",
+   "from": [
+    "judy@lists.example.org"
+   ],
+   "to": [
+    "heidi@qq.com"
+   ],
+   "cc": [],
+   "date": 1796886748,
+   "folder": "INBOX",
+   "expected_thread": "T005"
+  },
+  {
+   "message_id": "t077-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "预算复核 #077",
+   "from": [
+    "bob@acme.io"
+   ],
+   "to": [
+    "judy@lists.example.org"
+   ],
+   "cc": [],
+   "date": 1809345614,
+   "folder": "INBOX",
+   "expected_thread": "T077"
+  },
+  {
+   "message_id": "t028-m4@threads.example",
+   "in_reply_to": [
+    "t028-m3@threads.example"
+   ],
+   "references": [
+    "t028-m1@threads.example",
+    "t028-m2@threads.example",
+    "t028-m3@threads.example"
+   ],
+   "subject": "Re: Re: Release checklist #028",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "bob@acme.io"
+   ],
+   "cc": [],
+   "date": 1800918244,
+   "folder": "INBOX",
+   "expected_thread": "T028"
+  },
+  {
+   "message_id": "t098-m2@threads.example",
+   "in_reply_to": [
+    "t098-m1@threads.example"
+   ],
+   "references": [
+    "t098-m1@threads.example"
+   ],
+   "subject": "Re: Quarterly planning #098",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "grace@example.net"
+   ],
+   "cc": [
+    "alice@example.com"
+   ],
+   "date": 1812976986,
+   "folder": "INBOX",
+   "expected_thread": "T098"
+  },
+  {
+   "message_id": "t052-m2@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "RE: Office move #052",
+   "from": [
+    "frank@outlook.com"
+   ],
+   "to": [
+    "ivan@dev.studio"
+   ],
+   "cc": [],
+   "date": 1805140212,
+   "folder": "INBOX",
+   "expected_thread": "T052"
+  },
+  {
+   "message_id": "t076-m2@threads.example",
+   "in_reply_to": [
+    "t076-m1@threads.example"
+   ],
+   "references": [
+    "t076-m1@threads.example"
+   ],
+   "subject": "Re: Budget review #076",
+   "from": [
+    "bob@acme.io"
+   ],
+   "to": [
+    "judy@lists.example.org"
+   ],
+   "cc": [],
+   "date": 1809206752,
+   "folder": "INBOX",
+   "expected_thread": "T076"
+  },
+  {
+   "message_id": "t015-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "会议室安排 #015",
+   "from": [
+    "frank@outlook.com"
+   ],
+   "to": [
+    "erin@163.com"
+   ],
+   "cc": [],
+   "date": 1798599656,
+   "folder": "INBOX",
+   "expected_thread": "T015"
+  },
+  {
+   "message_id": "t047-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "预算复核 #047",
+   "from": [
+    "carol@mail.org"
+   ],
+   "to": [
+    "erin@163.com"
+   ],
+   "cc": [],
+   "date": 1804228238,
+   "folder": "INBOX",
+   "expected_thread": "T047"
+  },
+  {
+   "message_id": "t041-m2@threads.example",
+   "in_reply_to": [
+    "t041-m1@threads.example"
+   ],
+   "references": [
+    "t041-m1@threads.example"
+   ],
+   "subject": "Re: 供应商报价 #041 v2",
+   "from": [
+    "bob@acme.io"
+   ],
+   "to": [
+    "frank@outlook.com"
+   ],
+   "cc": [],
+   "date": 1803137180,
+   "folder": "INBOX",
+   "expected_thread": "T041"
+  },
+  {
+   "message_id": "t012-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Roadmap draft #012",
+   "from": [
+    "bob@acme.io"
+   ],
+   "to": [
+    "grace@example.net"
+   ],
+   "cc": [],
+   "date": 1798136121,
+   "folder": "INBOX",
+   "expected_thread": "T012"
+  },
+  {
+   "message_id": "t057-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "供应商报价 #057",
+   "from": [
+    "grace@example.net"
+   ],
+   "to": [
+    "judy@lists.example.org"
+   ],
+   "cc": [],
+   "date": 1805978664,
+   "folder": "INBOX",
+   "expected_thread": "T057"
+  },
+  {
+   "message_id": "t033-m2@threads.example",
+   "in_reply_to": [
+    "t033-m1@threads.example"
+   ],
+   "references": [
+    "t033-m1@threads.example"
+   ],
+   "subject": "Re: 合同评审意见 #033（最终版）",
+   "from": [
+    "dave@corp.cn"
+   ],
+   "to": [
+    "ivan@dev.studio"
+   ],
+   "cc": [],
+   "date": 1801757767,
+   "folder": "INBOX",
+   "expected_thread": "T033"
+  },
+  {
+   "message_id": "t051-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "版本发布计划 #051",
+   "from": [
+    "carol@mail.org"
+   ],
+   "to": [
+    "ivan@dev.studio"
+   ],
+   "cc": [],
+   "date": 1804899886,
+   "folder": "INBOX",
+   "expected_thread": "T051"
+  },
+  {
+   "message_id": "t010-m2@threads.example",
+   "in_reply_to": [
+    "t010-m1@threads.example"
+   ],
+   "references": [
+    "t010-m1@threads.example"
+   ],
+   "subject": "Re: Design sync #010",
+   "from": [
+    "heidi@qq.com"
+   ],
+   "to": [
+    "ivan@dev.studio"
+   ],
+   "cc": [],
+   "date": 1797779419,
+   "folder": "INBOX",
+   "expected_thread": "T010"
+  },
+  {
+   "message_id": "t073-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "周报汇总 #073",
+   "from": [
+    "carol@mail.org"
+   ],
+   "to": [
+    "alice@example.com"
+   ],
+   "cc": [],
+   "date": 1808625996,
+   "folder": "INBOX",
+   "expected_thread": "T073"
+  },
+  {
+   "message_id": "t042-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Roadmap draft #042",
+   "from": [
+    "frank@outlook.com"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [],
+   "date": 1803313954,
+   "folder": "INBOX",
+   "expected_thread": "T042"
+  },
+  {
+   "message_id": "t096-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Budget review #096",
+   "from": [
+    "judy@lists.example.org"
+   ],
+   "to": [
+    "frank@outlook.com"
+   ],
+   "cc": [],
+   "date": 1812624752,
+   "folder": "INBOX",
+   "expected_thread": "T096"
+  },
+  {
+   "message_id": "t013-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "项目进度同步 #013",
+   "from": [
+    "bob@acme.io"
+   ],
+   "to": [
+    "carol@mail.org"
+   ],
+   "cc": [
+    "heidi@qq.com"
+   ],
+   "date": 1798317913,
+   "folder": "INBOX",
+   "expected_thread": "T013"
+  },
+  {
+   "message_id": "t058-m3@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "RE: Roadmap draft #058",
+   "from": [
+    "dave@corp.cn"
+   ],
+   "to": [
+    "bob@acme.io"
+   ],
+   "cc": [],
+   "date": 1806215933,
+   "folder": "INBOX",
+   "expected_thread": "T058"
+  },
+  {
+   "message_id": "t075-m2@threads.example",
+   "in_reply_to": [
+    "t075-m1@threads.example"
+   ],
+   "references": [
+    "t075-m1@threads.example"
+   ],
+   "subject": "Re: 周报汇总 #075",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "grace@example.net"
+   ],
+   "cc": [],
+   "date": 1809013801,
+   "folder": "INBOX",
+   "expected_thread": "T075"
+  },
+  {
+   "message_id": "t046-m3@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Re: Vendor contract #046",
+   "from": [
+    "judy@lists.example.org"
+   ],
+   "to": [
+    "bob@acme.io"
+   ],
+   "cc": [],
+   "date": 1804082434,
+   "folder": "INBOX",
+   "expected_thread": "T046"
+  },
+  {
+   "message_id": "t065-m2@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "转发：项目进度同步 #065",
+   "from": [
+    "grace@example.net"
+   ],
+   "to": [
+    "alice@example.com"
+   ],
+   "cc": [],
+   "date": 1807273686,
+   "folder": "INBOX",
+   "expected_thread": "T065_fwd",
+   "expected_thread_merged": "T065"
+  },
+  {
+   "message_id": "t079-m2@threads.example",
+   "in_reply_to": [
+    "t079-m1@threads.example"
+   ],
+   "references": [
+    "t079-m1@threads.example"
+   ],
+   "subject": "Re: 预算复核 #079",
+   "from": [
+    "ivan@dev.studio"
+   ],
+   "to": [
+    "frank@outlook.com"
+   ],
+   "cc": [],
+   "date": 1809706769,
+   "folder": "INBOX",
+   "expected_thread": "T079"
+  },
+  {
+   "message_id": "t011-m5@threads.example",
+   "in_reply_to": [
+    "t011-m4@threads.example"
+   ],
+   "references": [
+    "t011-m1@threads.example",
+    "t011-m2@threads.example",
+    "t011-m3@threads.example",
+    "t011-m4@threads.example"
+   ],
+   "subject": "Re: Re: 供应商报价 #011",
+   "from": [
+    "grace@example.net"
+   ],
+   "to": [
+    "alice@example.com"
+   ],
+   "cc": [],
+   "date": 1797991623,
+   "folder": "INBOX",
+   "expected_thread": "T011"
+  },
+  {
+   "message_id": "t018-m4@threads.example",
+   "in_reply_to": [
+    "t018-m3@threads.example"
+   ],
+   "references": [
+    "t018-m1@threads.example",
+    "t018-m2@threads.example",
+    "t018-m3@threads.example"
+   ],
+   "subject": "Re: Re: Vendor contract #018",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "grace@example.net"
+   ],
+   "cc": [],
+   "date": 1799226737,
+   "folder": "INBOX",
+   "expected_thread": "T018"
+  },
+  {
+   "message_id": "t028-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Release checklist #028",
+   "from": [
+    "bob@acme.io"
+   ],
+   "to": [
+    "erin@163.com"
+   ],
+   "cc": [],
+   "date": 1800880801,
+   "folder": "INBOX",
+   "expected_thread": "T028"
+  },
+  {
+   "message_id": "t030-m2@threads.example",
+   "in_reply_to": [
+    "t030-m1@threads.example"
+   ],
+   "references": [
+    "t030-m1@threads.example"
+   ],
+   "subject": "Re: Quarterly planning #030",
+   "from": [
+    "dave@corp.cn"
+   ],
+   "to": [
+    "grace@example.net"
+   ],
+   "cc": [],
+   "date": 1801211166,
+   "folder": "INBOX",
+   "expected_thread": "T030"
+  },
+  {
+   "message_id": "t049-m2@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "回复：版本发布计划 #049",
+   "from": [
+    "erin@163.com"
+   ],
+   "to": [
+    "ivan@dev.studio"
+   ],
+   "cc": [],
+   "date": 1804593780,
+   "folder": "INBOX",
+   "expected_thread": "T049"
+  },
+  {
+   "message_id": "t014-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Quarterly planning #014",
+   "from": [
+    "grace@example.net"
+   ],
+   "to": [
+    "heidi@qq.com"
+   ],
+   "cc": [],
+   "date": 1798491587,
+   "folder": "INBOX",
+   "expected_thread": "T014"
+  },
+  {
+   "message_id": "t078-m2@threads.example",
+   "in_reply_to": [
+    "t078-m1@threads.example"
+   ],
+   "references": [
+    "t078-m1@threads.example"
+   ],
+   "subject": "Re: Design sync #078",
+   "from": [
+    "ivan@dev.studio"
+   ],
+   "to": [
+    "grace@example.net"
+   ],
+   "cc": [],
+   "date": 1809499448,
+   "folder": "INBOX",
+   "expected_thread": "T078"
+  },
+  {
+   "message_id": "t070-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Hiring loop #070",
+   "from": [
+    "heidi@qq.com"
+   ],
+   "to": [
+    "grace@example.net"
+   ],
+   "cc": [],
+   "date": 1808123297,
+   "folder": "INBOX",
+   "expected_thread": "T070"
+  },
+  {
+   "message_id": "t015-m3@threads.example",
+   "in_reply_to": [
+    "t015-m2@threads.example"
+   ],
+   "references": [
+    "t015-m1@threads.example",
+    "t015-m2@threads.example"
+   ],
+   "subject": "Re: Re: 会议室安排 #015",
+   "from": [
+    "frank@outlook.com"
+   ],
+   "to": [
+    "erin@163.com"
+   ],
+   "cc": [],
+   "date": 1798640273,
+   "folder": "INBOX",
+   "expected_thread": "T015"
+  },
+  {
+   "message_id": "t034-m2@threads.example",
+   "in_reply_to": [
+    "t034-m1@threads.example"
+   ],
+   "references": [
+    "t034-m1@threads.example"
+   ],
+   "subject": "Re: Release checklist #034 v2",
+   "from": [
+    "dave@corp.cn"
+   ],
+   "to": [
+    "ivan@dev.studio"
+   ],
+   "cc": [],
+   "date": 1801913912,
+   "folder": "INBOX",
+   "expected_thread": "T034"
+  },
+  {
+   "message_id": "t020-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Hiring loop #020",
+   "from": [
+    "dave@corp.cn"
+   ],
+   "to": [
+    "heidi@qq.com"
+   ],
+   "cc": [],
+   "date": 1799518873,
+   "folder": "INBOX",
+   "expected_thread": "T020"
+  },
+  {
+   "message_id": "t041-m4@threads.example",
+   "in_reply_to": [
+    "t041-m3@threads.example"
+   ],
+   "references": [
+    "t041-m1@threads.example",
+    "t041-m2@threads.example",
+    "t041-m3@threads.example"
+   ],
+   "subject": "Re: 供应商报价 #041（最终版）",
+   "from": [
+    "frank@outlook.com"
+   ],
+   "to": [
+    "heidi@qq.com"
+   ],
+   "cc": [],
+   "date": 1803184309,
+   "folder": "INBOX",
+   "expected_thread": "T041"
+  },
+  {
+   "message_id": "t076-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Budget review #076",
+   "from": [
+    "judy@lists.example.org"
+   ],
+   "to": [
+    "alice@example.com"
+   ],
+   "cc": [],
+   "date": 1809189008,
+   "folder": "INBOX",
+   "expected_thread": "T076"
+  },
+  {
+   "message_id": "t072-m3@threads.example",
+   "in_reply_to": [
+    "t072-m2@threads.example"
+   ],
+   "references": [
+    "t072-m1@threads.example",
+    "t072-m2@threads.example"
+   ],
+   "subject": "Re: Design sync #072",
+   "from": [
+    "frank@outlook.com"
+   ],
+   "to": [
+    "carol@mail.org"
+   ],
+   "cc": [],
+   "date": 1808491578,
+   "folder": "已发送",
+   "expected_thread": "T072"
+  },
+  {
+   "message_id": "t086-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "通知 #086",
+   "from": [
+    "heidi@qq.com"
+   ],
+   "to": [
+    "dave@corp.cn"
+   ],
+   "cc": [],
+   "date": 1818308770,
+   "folder": "INBOX",
+   "expected_thread": "T086"
+  },
+  {
+   "message_id": "t030-m1@threads.example",
+   "in_reply_to": [],
+   "references": [],
+   "subject": "Quarterly planning #030",
+   "from": [
+    "carol@mail.org"
+   ],
+   "to": [
+    "grace@example.net"
+   ],
+   "cc": [],
+   "date": 1801193151,
+   "folder": "INBOX",
+   "expected_thread": "T030"
+  },
+  {
+   "message_id": "t007-m2@threads.example",
+   "in_reply_to": [
+    "t007-m1@threads.example"
+   ],
+   "references": [
+    "t007-m1@threads.example"
+   ],
+   "subject": "Re: 预算复核 #007",
+   "from": [
+    "grace@example.net"
+   ],
+   "to": [
+    "bob@acme.io"
+   ],
+   "cc": [],
+   "date": 1797286307,
+   "folder": "INBOX",
+   "expected_thread": "T007"
+  },
+  {
+   "message_id": "t026-m2@threads.example",
+   "in_reply_to": [
+    "t026-m1@threads.example"
+   ],
+   "references": [
+    "t026-m1@threads.example"
+   ],
+   "subject": "Re: Budget review #026",
+   "from": [
+    "heidi@qq.com"
+   ],
+   "to": [
+    "alice@example.com"
+   ],
+   "cc": [],
+   "date": 1800545873,
+   "folder": "INBOX",
+   "expected_thread": "T026"
+  }
+ ]
+}

@@ -1,0 +1,15 @@
+[package]
+name = "storage"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "SQLite 持久化与离线缓存（账户/消息/附件/线程/已读与星标状态）"
+
+[dependencies]
+rusqlite = { version = "0.44", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+mime-core = { path = "../mime-core" }
+threading = { path = "../threading" }
+html-sanitize = { path = "../html-sanitize" }

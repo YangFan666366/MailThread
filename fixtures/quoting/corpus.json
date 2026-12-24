@@ -1,0 +1,432 @@
+{
+ "version": 1,
+ "cases": [
+  {
+   "id": "gt-01",
+   "category": "gt-quote",
+   "body": "Thanks, see you tomorrow.\n\n> Hi Alice,\n> Can we move the meeting to 10?\n> Thanks",
+   "expected_new": "Thanks, see you tomorrow.",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "gt-02",
+   "category": "gt-quote",
+   "body": "收到，明天见。\n\n>> 上一轮引用\n> 这一轮引用\n> 继续",
+   "expected_new": "收到，明天见。",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "gt-03",
+   "category": "gt-quote",
+   "body": "LGTM.\n> old\n\nI will merge it today.",
+   "expected_new": "LGTM.\n\nI will merge it today.",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "gt-04",
+   "category": "gt-quote",
+   "body": "Acknowledged.\n\n＞ 全角引用行\n＞ 第二行",
+   "expected_new": "Acknowledged.",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "on-01",
+   "category": "on-wrote-en",
+   "body": "Agreed.\n\nOn Mon, 21 Dec 2026 at 09:00, Alice <a@x> wrote:\n> old text\n> more",
+   "expected_new": "Agreed.",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "on-02",
+   "category": "on-wrote-en",
+   "body": "Will do.\n\nOn Dec 20, 2026, at 14:30, Bob Lin <bob@acme.io> wrote:\n\n> please check\n> the numbers",
+   "expected_new": "Will do.",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "on-03",
+   "category": "on-wrote-en",
+   "body": "Sure.\n\nOn Mon, 21 Dec 2026 at 09:00,\nAlice <a@x> wrote:\n> old text",
+   "expected_new": "Sure.",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "on-04",
+   "category": "on-wrote-en",
+   "body": "Sounds good.\n\nOn Tue, 22 Dec 2026, Carol <carol@mail.org>\nwrote:\n> long body\n> line two\n> line three",
+   "expected_new": "Sounds good.",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "zai-01",
+   "category": "zai-wrote-zh",
+   "body": "好的，收到。\n\n在 2026年12月20日 14:30，张伟 <z@x> 写道：\n> 请修改合同",
+   "expected_new": "好的，收到。",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "zai-02",
+   "category": "zai-wrote-zh",
+   "body": "已处理。\n\n在 2026年12月20日 14:30，张伟\n<z@x> 写道：\n> 请修改合同",
+   "expected_new": "已处理。",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "zai-03",
+   "category": "zai-wrote-zh",
+   "body": "没问题。\n\n在 2026年12月21日 09:15，\"李四\" <li@example.cn> 写道:\n> 报价单见附件",
+   "expected_new": "没问题。",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "orig-zh-01",
+   "category": "separator-zh",
+   "body": "已修改。\n\n-----原始邮件-----\n发件人: 张伟\n\n请修改第三条款。",
+   "expected_new": "已修改。",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "orig-zh-02",
+   "category": "separator-zh",
+   "body": "收到。\n\n------------------ 原始邮件 ------------------\n发件人: A\n\n正文",
+   "expected_new": "收到。",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "orig-zh-03",
+   "category": "separator-zh",
+   "body": "好的。\n\n----- 转发邮件 -----\n发件人：王五\n日期：2026年12月20日\n主题：报价\n\n请报价。",
+   "expected_new": "好的。",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "orig-zh-04",
+   "category": "separator-zh",
+   "body": "看到了。\n\n-----邮件原件-----\n发件人: 张三\n\n内容",
+   "expected_new": "看到了。",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "orig-en-01",
+   "category": "separator-en",
+   "body": "See below.\n\n-----Original Message-----\nFrom: Bob <bob@acme.io>\nSent: Monday, December 21, 2026 9:00 AM\nTo: Alice <alice@example.com>\nSubject: Budget\n\nOriginal body.",
+   "expected_new": "See below.",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "orig-en-02",
+   "category": "separator-en",
+   "body": "FYI.\n\n---------- Forwarded message ---------\nFrom: Bob <bob@acme.io>\nDate: Mon, Dec 21, 2026\nSubject: Invoice\nTo: Carol <carol@mail.org>\n\nPlease pay.",
+   "expected_new": "FYI.",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "orig-en-03",
+   "category": "separator-en",
+   "body": "Noted.\n\n-----Original Message-----\nFrom: Bob\n\nThanks.",
+   "expected_new": "Noted.",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "hdr-en-01",
+   "category": "outlook-header",
+   "body": "Sounds good, let's ship it.\n\nFrom: Bob Lin <bob@acme.io>\nSent: Monday, 21 December 2026 09:00\nTo: Alice <alice@example.com>\nSubject: Q1 budget\n\nOriginal body here.",
+   "expected_new": "Sounds good, let's ship it.",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "hdr-en-02",
+   "category": "outlook-header",
+   "body": "Approved.\n\nFrom: Carol <carol@mail.org>\nDate: Tue, 22 Dec 2026 10:00:00 +0800\nTo: Bob <bob@acme.io>; Alice <alice@example.com>\nCc: Dave <dave@acme.io>\nSubject: Re: Invoice\n\nPlease pay by Friday.",
+   "expected_new": "Approved.",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "hdr-zh-01",
+   "category": "outlook-header",
+   "body": "收到，周五前给反馈。\n\n发件人：王五 <wang@example.cn>\n发送时间：2026年12月20日 10:00\n收件人：张三\n主题：报价单\n\n附件已发。",
+   "expected_new": "收到，周五前给反馈。",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "hdr-zh-02",
+   "category": "outlook-header",
+   "body": "已阅。\n\n发件人: 李四 <li@example.cn>\n时间: 2026年12月21日 8:30\n收件人: 张三\n抄送: 王五\n主题: 周报\n\n本周进展如下。",
+   "expected_new": "已阅。",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "hdr-zh-03",
+   "category": "outlook-header",
+   "body": "好。\n\n寄件者: 陳大文 <chan@example.hk>\n日期: 2026年12月21日\n收件者: 李小明\n主旨: 會議\n\n請準時出席。",
+   "expected_new": "好。",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "sig-01",
+   "category": "signature",
+   "body": "好的，明天见。\n\n-- \n张三\n某某公司市场部\n电话：13800000000",
+   "expected_new": "好的，明天见。",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "sig-02",
+   "category": "signature",
+   "body": "Sure, attaching the draft.\n\n--\nBob Lin\nAcme Finance\n+86 21 5555 0101",
+   "expected_new": "Sure, attaching the draft.",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "sig-03",
+   "category": "signature",
+   "body": "收到。\n\n-- \n李四\n销售部",
+   "expected_new": "收到。",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "mob-en-01",
+   "category": "mobile-signature",
+   "body": "Sounds good, let's ship it.\n\nSent from my iPhone",
+   "expected_new": "Sounds good, let's ship it.",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "mob-en-02",
+   "category": "mobile-signature",
+   "body": "Will review tonight.\n\nSent from my iPad",
+   "expected_new": "Will review tonight.",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "mob-en-03",
+   "category": "mobile-signature",
+   "body": "OK.\n\nGet Outlook for Android\n\nFrom: Bob <bob@acme.io>\nSent: Mon, 21 Dec 2026 09:00\nTo: Alice <alice@example.com>\nSubject: Hi\n\nBody",
+   "expected_new": "OK.",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "mob-zh-01",
+   "category": "mobile-signature",
+   "body": "收到，周五前给反馈。\n\n发自我的华为手机",
+   "expected_new": "收到，周五前给反馈。",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "mob-zh-02",
+   "category": "mobile-signature",
+   "body": "好的。\n\n发自我的iPhone",
+   "expected_new": "好的。",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "mob-zh-03",
+   "category": "mobile-signature",
+   "body": "马上处理。\n\n发自我的小米手机\n\n发件人：王五 <wang@example.cn>\n发送时间：2026年12月20日 10:00\n收件人：张三\n主题：报价单\n\n附件已发。",
+   "expected_new": "马上处理。",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "disc-zh-01",
+   "category": "disclaimer",
+   "body": "请查收附件。\n\n免责声明：本邮件所载信息仅供收件人使用，未经许可不得转发。\n如有疑问请联系发件人。",
+   "expected_new": "请查收附件。",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "disc-zh-02",
+   "category": "disclaimer",
+   "body": "报价单见附件，请确认。\n\n重要提示：本邮件及附件包含机密信息，如非收件人误收，请通知发件人并删除。",
+   "expected_new": "报价单见附件，请确认。",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "disc-zh-03",
+   "category": "disclaimer",
+   "body": "已发送。\n\n保密声明\n本邮件仅供指定收件人阅读，不得复制或传播。",
+   "expected_new": "已发送。",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "disc-en-01",
+   "category": "disclaimer",
+   "body": "Please review the attached invoice.\n\nCONFIDENTIALITY NOTICE: This email and any attachments are confidential.",
+   "expected_new": "Please review the attached invoice.",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "disc-en-02",
+   "category": "disclaimer",
+   "body": "See attached.\n\nThis message and any attachments are confidential and intended solely for the addressee.\nIf you received this in error, please notify the sender.",
+   "expected_new": "See attached.",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "disc-en-03",
+   "category": "disclaimer",
+   "body": "Thanks!\n\nPlease consider the environment before printing this email.",
+   "expected_new": "Thanks!",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "combo-01",
+   "category": "combined",
+   "body": "好的，按这个方案推进。\n\n-- \n李四\n销售部\n\n-----原始邮件-----\n发件人: 张三\n发送时间: 2026年12月20日 10:00\n收件人: 李四\n主题: 方案\n\n请确认方案。",
+   "expected_new": "好的，按这个方案推进。",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "combo-02",
+   "category": "combined",
+   "body": "Thanks, approved.\n\nSent from my iPhone\n\nOn 21 Dec 2026, at 09:00, Bob Lin <bob@acme.io> wrote:\n> Hi Alice,\n> Please approve the budget.\n> -- Bob Lin\n> Acme Finance",
+   "expected_new": "Thanks, approved.",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "combo-03",
+   "category": "combined",
+   "body": "收到，我明天上午回复你。\n\n免责声明：本邮件内容仅供收件人参考。\n\n在 2026年12月20日 18:00，王五 <wang@example.cn> 写道：\n> 明天能确认吗？\n> -----原始邮件-----\n> 发件人: 张三\n> 正文",
+   "expected_new": "收到，我明天上午回复你。",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "combo-04",
+   "category": "combined",
+   "body": "Please find the revised numbers below.\n\nFrom: Carol <carol@mail.org>\nSent: Tue, 22 Dec 2026 10:00\nTo: Bob <bob@acme.io>\nSubject: Re: Q1\n\n> old quote line\n\nRegards,\nCarol",
+   "expected_new": "Please find the revised numbers below.",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "combo-05",
+   "category": "combined",
+   "body": "已更新，请查收。\n\n-- \n张三\n\n在 2026年12月20日 14:30，李四 <li@example.cn> 写道：\n> 请补充预算表\n> 谢谢",
+   "expected_new": "已更新，请查收。",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "combo-06",
+   "category": "combined",
+   "body": "Done.\n\nBest regards,\nBob",
+   "expected_new": "Done.\n\nBest regards,\nBob",
+   "expected_has_quoted": false
+  },
+  {
+   "id": "plain-01",
+   "category": "no-quote",
+   "body": "Just a simple message.\nNo quotes here.",
+   "expected_new": "Just a simple message.\nNo quotes here.",
+   "expected_has_quoted": false
+  },
+  {
+   "id": "plain-02",
+   "category": "no-quote",
+   "body": "Hi Alice,\n\nCould you review the contract by Friday?\n\nThanks,\nBob",
+   "expected_new": "Hi Alice,\n\nCould you review the contract by Friday?\n\nThanks,\nBob",
+   "expected_has_quoted": false
+  },
+  {
+   "id": "plain-03",
+   "category": "no-quote",
+   "body": "第一段。\n\n第二段。\n\n第三段。",
+   "expected_new": "第一段。\n\n第二段。\n\n第三段。",
+   "expected_has_quoted": false
+  },
+  {
+   "id": "plain-04",
+   "category": "no-quote",
+   "body": "We discussed the > symbol in class today.\nThat is all.",
+   "expected_new": "We discussed the > symbol in class today.\nThat is all.",
+   "expected_has_quoted": false
+  },
+  {
+   "id": "plain-05",
+   "category": "no-quote",
+   "body": "The price is 100 -- 200 dollars.\nLet me know.",
+   "expected_new": "The price is 100 -- 200 dollars.\nLet me know.",
+   "expected_has_quoted": false
+  },
+  {
+   "id": "plain-06",
+   "category": "no-quote",
+   "body": "From: the beginning to the end, we worked hard.\nNo header here.",
+   "expected_new": "From: the beginning to the end, we worked hard.\nNo header here.",
+   "expected_has_quoted": false
+  },
+  {
+   "id": "only-01",
+   "category": "edge",
+   "body": "> 全部都是引用\n> 没有新增内容",
+   "expected_new": "",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "only-02",
+   "category": "edge",
+   "body": "-----原始邮件-----\n发件人: 张三\n\n正文",
+   "expected_new": "",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "empty-01",
+   "category": "edge",
+   "body": "",
+   "expected_new": "",
+   "expected_has_quoted": false
+  },
+  {
+   "id": "real-gmail-01",
+   "category": "realistic",
+   "body": "Hi Bob,\n\nAll three numbers look right to me. Let's lock them in.\n\nBest,\nAlice\n\nOn Mon, Dec 21, 2026 at 9:00 AM Bob Lin <bob.lin@acme.io> wrote:\n> Hi Alice,\n>\n> Here are the revised numbers:\n> Marketing 12k\n> R&D 45k\n>\n> On Fri, Dec 18, 2026 at 4:12 PM Alice <alice@example.com> wrote:\n>> Can you re-check the marketing line?\n>> Thanks",
+   "expected_new": "Hi Bob,\n\nAll three numbers look right to me. Let's lock them in.\n\nBest,\nAlice",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "real-outlook-01",
+   "category": "realistic",
+   "body": "Thanks, I will take a look this afternoon.\n\nRegards,\nAlice\n\nFrom: Bob Lin <bob.lin@acme.io>\nSent: Monday, December 21, 2026 9:00 AM\nTo: Alice <alice@example.com>\nCc: Carol <carol@mail.org>\nSubject: RE: Q1 Budget review\n\nHi Alice,\n\nPlease review the attached draft.\n\n-----Original Message-----\nFrom: Alice <alice@example.com>\nSent: Friday, December 18, 2026 4:12 PM\nTo: Bob Lin <bob.lin@acme.io>\nSubject: Q1 Budget review\n\nCan you send the draft?",
+   "expected_new": "Thanks, I will take a look this afternoon.\n\nRegards,\nAlice",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "real-163-01",
+   "category": "realistic",
+   "body": "好的，我看一下。\n\n发自我的iPhone\n\n------------------ 原始邮件 ------------------\n发件人: \"王五\" <wangwu@163.com>;\n发送时间: 2026年12月21日(星期一) 上午9:30\n收件人: \"张三\" <zhangsan@163.com>;\n主题: 回复：合同修订\n\n附件是修订后的合同，请确认。\n\n-----原始邮件-----\n发件人: 张三\n发送时间: 2026年12月20日 18:00\n主题: 合同修订\n\n请帮忙修改第三条。",
+   "expected_new": "好的，我看一下。",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "real-qq-01",
+   "category": "realistic",
+   "body": "没问题，明天发你。\n\n------------------ 原始邮件 ------------------\n发件人: \"李四\" <lisi@qq.com>;\n发送时间: 2026年12月21日 10:20\n收件人: \"张三\" <zhangsan@qq.com>;\n主题: 报价单确认\n\n报价单什么时候能给？",
+   "expected_new": "没问题，明天发你。",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "real-qq-02",
+   "category": "realistic",
+   "body": "收到，谢谢！\n\n在 2026年12月21日 10:20，李四 <lisi@qq.com> 写道：\n> 报价单已发，请查收。\n>\n> --\n> 李四\n> 销售部",
+   "expected_new": "收到，谢谢！",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "real-mixed-01",
+   "category": "realistic",
+   "body": "I agree with the plan.\n\n-- \nAlice Chen\nProduct Manager\nEmail: alice@example.com\n\nOn Tue, 22 Dec 2026 at 10:00, Bob Lin <bob@acme.io> wrote:\n> Should we proceed?\n> -- \n> Bob Lin",
+   "expected_new": "I agree with the plan.",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "real-mixed-02",
+   "category": "realistic",
+   "body": "确认无误，可以付款。\n\n--\n财务部 王芳\n电话：021-55550101\n\n发件人：李四 <lisi@example.cn>\n发送时间：2026年12月21日 11:00\n收件人：王芳\n主题：付款申请\n\n请审批这笔款项。",
+   "expected_new": "确认无误，可以付款。",
+   "expected_has_quoted": true
+  },
+  {
+   "id": "real-mixed-03",
+   "category": "realistic",
+   "body": "Please see my comments inline.\n\n> Should we use option A?\n\nYes, option A is cheaper.\n\n> What about the timeline?\n\nTwo weeks.\n\nSent from my iPhone",
+   "expected_new": "Please see my comments inline.\n\nYes, option A is cheaper.\n\nTwo weeks.",
+   "expected_has_quoted": true
+  }
+ ]
+}

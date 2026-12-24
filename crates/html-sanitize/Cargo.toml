@@ -1,0 +1,8 @@
+[package]
+name = "html-sanitize"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "邮件 HTML 安全清洗（安全基线 §5 F10）：白名单标签/属性、禁止脚本、远程图片默认不加载"
+
+[dependencies]

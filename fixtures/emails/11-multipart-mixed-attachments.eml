@@ -1,0 +1,33 @@
+Subject: =?utf-8?b?5pyI5bqm5oql5ZGK5Y+K6YWN5Zu+?=
+From: =?utf-8?b?5a2Z5Li9?= <sun.li@example.com>
+To: manager@example.com
+Date: Mon, 21 Dec 2026 15:00:00 +0800
+Message-ID: <report-202612@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="===============1436464003715839718=="
+
+--===============1436464003715839718==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+请查收本月报告与配图。
+
+--===============1436464003715839718==
+Content-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="report.docx"
+MIME-Version: 1.0
+
+UEsDBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+
+--===============1436464003715839718==
+Content-Type: image/png
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="chart.png"
+MIME-Version: 1.0
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8//8/AwAFAAGl9kVA
+AAAAAElFTkSuQmCC
+
+--===============1436464003715839718==--

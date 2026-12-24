@@ -1,0 +1,28 @@
+Subject: Invoice #2026-001
+From: Billing <billing@vendor.example.com>
+To: Alice <alice@example.com>
+Date: Mon, 21 Dec 2026 12:00:00 +0800
+Message-ID: <demo-invoice-1@vendor.example.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="===============2329687966659183998=="
+
+--===============2329687966659183998==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Dear Alice,
+
+Please find invoice #2026-001 attached.
+
+Regards,
+Vendor Billing
+
+--===============2329687966659183998==
+Content-Type: application/pdf
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="invoice-2026-001.pdf"
+MIME-Version: 1.0
+
+JVBERi0xLjQKJSBkZW1vIGludm9pY2UKJSVFT0YK
+
+--===============2329687966659183998==--
