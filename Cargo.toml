@@ -8,13 +8,14 @@ members = [
     "crates/storage",
     "crates/mail-send",
     "crates/oauth2",
+    "crates/translate",
     "tools/fetch-mail",
     "tools/winres-shim",
     "src-tauri",
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "MIT"
 

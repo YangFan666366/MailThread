@@ -438,6 +438,17 @@ CREATE TABLE IF NOT EXISTS draft_attachment (
 );
 CREATE INDEX IF NOT EXISTS idx_draft_attachment_draft ON draft_attachment(draft_ref);
 
+-- 本地离线翻译缓存：按 消息 + 目标语言 + 模型版本 缓存译文；source_hash 校验原文/模型是否变化
+CREATE TABLE IF NOT EXISTS translation_cache (
+    message_id INTEGER NOT NULL,
+    target_lang TEXT NOT NULL,
+    model_id TEXT NOT NULL,
+    source_hash TEXT NOT NULL,
+    translated_text TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (message_id, target_lang, model_id)
+);
+
 -- S3：全文索引（FTS5，trigram 分词支持中文/英文子串；短查询回退 LIKE）
 -- rowid = message.id；内容列冗余存储以便 MATCH 与高亮摘要。
 CREATE VIRTUAL TABLE IF NOT EXISTS message_fts USING fts5(
@@ -633,6 +644,10 @@ impl Store {
         // 先清理该账号的全文索引行（FTS 表不随外键级联）
         self.conn.execute(
             "DELETE FROM message_fts WHERE rowid IN (SELECT id FROM message WHERE account_id = ?1)",
+            params![id],
+        )?;
+        self.conn.execute(
+            "DELETE FROM translation_cache WHERE message_id IN (SELECT id FROM message WHERE account_id = ?1)",
             params![id],
         )?;
         self.conn
@@ -985,6 +1000,8 @@ impl Store {
             }
             let fts_sql = format!("DELETE FROM message_fts WHERE rowid IN ({ph})");
             tx.execute(&fts_sql, rusqlite::params_from_iter(chunk.iter()))?;
+            let tr_sql = format!("DELETE FROM translation_cache WHERE message_id IN ({ph})");
+            tx.execute(&tr_sql, rusqlite::params_from_iter(chunk.iter()))?;
             let msg_sql = format!("DELETE FROM message WHERE id IN ({ph})");
             deleted += tx.execute(&msg_sql, rusqlite::params_from_iter(chunk.iter()))?;
         }
@@ -1650,6 +1667,55 @@ impl Store {
             )?;
             Ok(conn.last_insert_rowid())
         }
+    }
+
+    // -----------------------------------------------------------------------
+    // 本地离线翻译缓存
+    // -----------------------------------------------------------------------
+
+    /// 读取译文缓存（要求 source_hash 一致，防止原文/模型版本变化后命中旧译文）。
+    pub fn get_translation(
+        &self,
+        message_id: i64,
+        target_lang: &str,
+        model_id: &str,
+        source_hash: &str,
+    ) -> Result<Option<String>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT translated_text FROM translation_cache
+                 WHERE message_id = ?1 AND target_lang = ?2 AND model_id = ?3 AND source_hash = ?4",
+                params![message_id, target_lang, model_id, source_hash],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()?)
+    }
+
+    /// 写入或覆盖译文缓存。
+    pub fn save_translation(
+        &self,
+        message_id: i64,
+        target_lang: &str,
+        model_id: &str,
+        source_hash: &str,
+        translated_text: &str,
+    ) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO translation_cache (message_id, target_lang, model_id, source_hash, translated_text, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(message_id, target_lang, model_id) DO UPDATE SET
+               source_hash = excluded.source_hash,
+               translated_text = excluded.translated_text,
+               created_at = excluded.created_at",
+            params![message_id, target_lang, model_id, source_hash, translated_text, now_unix()],
+        )?;
+        Ok(())
+    }
+
+    /// 清空全部译文缓存，返回清理条数。
+    pub fn clear_translations(&self) -> Result<usize> {
+        Ok(self.conn.execute("DELETE FROM translation_cache", [])?)
     }
 
     /// 保存草稿元数据（不修改已有附件）：`id > 0` 且存在则更新，否则新增；返回草稿 id。
@@ -3458,4 +3524,47 @@ mod tests {
         assert_eq!(store.delete_messages(&[sent_id]).unwrap(), 0);
     }
 
+    #[test]
+    fn translation_cache_roundtrip_and_cleanup() {
+        let store = Store::open_in_memory().unwrap();
+        let acc = store.insert_account(&sample_account("alice@example.com")).unwrap();
+        let msg1 = store
+            .upsert_messages(acc, FOLDER_INBOX, &[sample_msg("tr-1@x", "Hello", 10)])
+            .unwrap()[0];
+        let msg2 = store
+            .upsert_messages(acc, FOLDER_INBOX, &[sample_msg("tr-2@x", "Bye", 20)])
+            .unwrap()[0];
+
+        assert!(store.get_translation(msg1, "zh", "m1", "h1").unwrap().is_none());
+        store.save_translation(msg1, "zh", "m1", "h1", "你好").unwrap();
+        assert_eq!(
+            store.get_translation(msg1, "zh", "m1", "h1").unwrap().as_deref(),
+            Some("你好")
+        );
+        // 原文/模型不同则未命中
+        assert!(store.get_translation(msg1, "zh", "m1", "h2").unwrap().is_none());
+        // 覆盖写
+        store.save_translation(msg1, "zh", "m1", "h2", "您好").unwrap();
+        assert_eq!(
+            store.get_translation(msg1, "zh", "m1", "h2").unwrap().as_deref(),
+            Some("您好")
+        );
+        // 清除全部
+        assert_eq!(store.clear_translations().unwrap(), 1);
+        assert!(store.get_translation(msg1, "zh", "m1", "h2").unwrap().is_none());
+
+        // 删除消息时清理缓存
+        store.save_translation(msg1, "zh", "m1", "h1", "你好").unwrap();
+        store.save_translation(msg2, "zh", "m1", "h2", "再见").unwrap();
+        store.delete_messages(&[msg1]).unwrap();
+        assert!(store.get_translation(msg1, "zh", "m1", "h1").unwrap().is_none());
+        assert_eq!(
+            store.get_translation(msg2, "zh", "m1", "h2").unwrap().as_deref(),
+            Some("再见")
+        );
+
+        // 删除账号时清理缓存
+        store.delete_account(acc).unwrap();
+        assert!(store.get_translation(msg2, "zh", "m1", "h2").unwrap().is_none());
+    }
 }

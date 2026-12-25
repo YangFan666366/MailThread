@@ -18,7 +18,7 @@ cd ui
 npm install
 npm run build
 
-# 2. 测试（105 项）
+# 2. 测试（112 项通过 + 1 项忽略的真模型测试）
 cd ..
 cargo test --workspace
 
@@ -29,6 +29,7 @@ cargo build --release -p mail-desktop
 运行注意事项：
 
 - `WebView2Loader.dll` 需要放在 `mail-desktop.exe` 同目录。可从 cargo 注册表 `webview2-com-sys-<版本>/x64/WebView2Loader.dll` 复制，或从 Release 的便携包中获取。
+- 翻译功能需要 `onnxruntime.dll` 与 exe 同目录：`python tools/fetch-ort-runtime.py` 会从 PyPI 下载并校验（或从 Release 便携包获取）。翻译模型约 168MB，不放入仓库/安装包；开发时在「设置 → 翻译」点击下载（默认从 hf-mirror 获取，可用环境变量 `MAILTHREAD_MODEL_MIRROR` 覆盖镜像地址）。`onnxruntime.dll` 缺失时其余功能不受影响。
 - 本仓库不包含 `.cargo/config.toml`（不同机器的工具链/缓存位置不同）；如需自定义 target-dir 等，请自行在本地 `.cargo/config.toml` 中配置（已加入 `.gitignore`）。
 - 生成安装包：使用 NSIS 3.x 执行 `packaging/installer.nsi`（需先准备 `dist/windows-x64/` 下的 exe、`WebView2Loader.dll`、`README.md`、`LICENSE`、`icon.ico`）。
 
@@ -50,6 +51,7 @@ crates/html-sanitize HTML 清洗、CSS 过滤、CSP、HTML→纯文本
 crates/storage       SQLite、FTS5、DPAPI、草稿与附件文件存储
 crates/mail-send     MIME 构建 + SMTP / XOAUTH2
 crates/oauth2        OAuth2 授权码 + PKCE
+crates/translate     本地离线英译中（ONNX Runtime + OPUS-MT，模型下载校验与缓存键）
 src-tauri            Tauri 2 桌面壳与命令层
 ui                   React 18 + TypeScript + Vite 前端
 tools                mock IMAP / SMTP / OAuth2 服务器、fetch-mail CLI

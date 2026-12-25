@@ -21,17 +21,18 @@ MailThread（对话式邮箱）会把同一主题的往来邮件自动归并成�
 - **本地全文搜索**：SQLite FTS5（trigram），短查询自动回退 `LIKE`。
 - **组织与整理**：星标、已读/未读、归档、删除（垃圾箱）、多账号切换。
 - **真增量同步**：记录收件箱 `UIDVALIDITY` 与 UID 水位，只拉新邮件；远端删除自动对账；`UIDVALIDITY` 变化自动重建。
-- **安全与隐私**：凭据与 OAuth2 令牌使用 Windows DPAPI 加密保存在本机；无遥测、无云同步、无上传。
+- **本地离线翻译（英 → 简体中文）**：在「设置 → 翻译」开启后，消息气泡与传统视图出现「翻译」按钮；使用 ONNX Runtime + OPUS-MT 量化模型在本机 CPU 推理，**翻译全程不联网、不上传邮件内容**；支持「对照 / 仅译文 / 仅原文」、按消息缓存译文；只翻译去除引用/签名后的新内容；首次需下载约 168MB 模型（SHA-256 校验）。
+- **安全与隐私**：凭据与 OAuth2 令牌使用 Windows DPAPI 加密保存在本机；无遥测、无云同步、无上传；离线翻译不产生任何网络请求。
 
 ## 下载与安装
 
-前往 [Releases](https://github.com/YangFan666366/MailThread/releases) 下载（当前版本 `v0.1.0`，Windows x64）：
+前往 [Releases](https://github.com/YangFan666366/MailThread/releases) 下载（当前版本 `v0.2.0`，Windows x64）：
 
 | 文件 | 说明 |
 |---|---|
-| `MailThread-0.1.0-windows-x64-setup.exe` | 安装版（当前用户目录安装，免管理员权限，创建桌面/开始菜单快捷方式） |
-| `MailThread-0.1.0-windows-x64-portable.zip` | 便携版，解压后运行 `mail-desktop.exe` |
-| `MailThread-0.1.0-user-guide-zh-CN.pdf` | 面向普通用户的图文使用指南（另见仓库 [docs/user-guide.pdf](docs/user-guide.pdf)） |
+| `MailThread-0.2.0-windows-x64-setup.exe` | 安装版（当前用户目录安装，免管理员权限，创建桌面/开始菜单快捷方式） |
+| `MailThread-0.2.0-windows-x64-portable.zip` | 便携版，解压后运行 `mail-desktop.exe` |
+| `MailThread-0.2.0-user-guide-zh-CN.pdf` | 面向普通用户的图文使用指南（另见仓库 [docs/user-guide.pdf](docs/user-guide.pdf)） |
 
 首次使用注意：
 
@@ -61,6 +62,7 @@ MailThread（对话式邮箱）会把同一主题的往来邮件自动归并成�
 | `crates/storage` | SQLite 持久化、FTS5、DPAPI 加密、草稿与附件文件存储 |
 | `crates/mail-send` | 回复/转发/附件 MIME 构建 + SMTP / XOAUTH2 |
 | `crates/oauth2` | OAuth2 授权码 + PKCE S256、token 交换与刷新 |
+| `crates/translate` | 本地离线英译中（ONNX Runtime C API shim + OPUS-MT 量化 ONNX + HF tokenizers、模型下载校验、缓存键） |
 | `src-tauri` | Tauri 命令层、IMAP 同步、窗口/外链安全处理 |
 | `ui` | React + TypeScript 前端（对话视图 / 传统视图 / 撰写 / 设置） |
 | `tools` | mock IMAP / SMTP / OAuth2 服务器、`fetch-mail` CLI、构建辅助 |
@@ -79,7 +81,7 @@ cd ui
 npm install
 npm run build        # tsc + vite → ui/dist
 
-# 2. 运行测试（共 105 项）
+# 2. 运行测试（共 112 项）
 cd ..
 cargo test --workspace
 
@@ -90,11 +92,12 @@ cargo build --release -p mail-desktop
 说明：
 
 - 运行 / 打包桌面端时，`WebView2Loader.dll` 需与 `mail-desktop.exe` 同目录（可以从 cargo 注册表 `webview2-com-sys-*/x64/WebView2Loader.dll` 复制，或使用 `packaging/installer.nsi` 通过 NSIS 3.x 生成安装包）。
+- 翻译功能还需要 `onnxruntime.dll`（约 13.6MB，与 exe 同目录）；运行 `python tools/fetch-ort-runtime.py [输出目录]` 可从 PyPI 下载并校验提取到 `dist/windows-x64/`。模型（约 168MB）不随安装包分发，用户在 设置 → 翻译 中点击下载（从 hf-mirror 镜像，逐个文件 SHA-256 校验）后使用。
 - 本项目在开发环境中曾使用自定义 `x86_64-pc-windows-gnullvm` 工具链配置（不随仓库发布，`.cargo/config.toml` 已忽略）；常规 MSVC 工具链无需任何专用配置即可构建。
 
 ## 测试
 
-全工作区共 **105** 项 Rust 测试：
+全工作区共 **112** 项 Rust 测试通过（另有 1 项需本机模型/运行时的 `#[ignore]` 真模型测试）：
 
 | crate | 测试数 | 覆盖重点 |
 |---|---:| ---|
@@ -105,7 +108,8 @@ cargo build --release -p mail-desktop
 | `storage` | 19 | SQLite、FTS5、DPAPI、UID 水位、草稿附件文件化、旧库迁移 |
 | `mail-send` | 13 | 回复/回复全部/转发、附件上限、SMTP、XOAUTH2 |
 | `oauth2` | 5 | PKCE S256、token 交换与刷新 |
-| `mail-desktop` | 20 | 命令层、演示语料归并、增量同步（mock IMAP）、HTML 文档生成 |
+| `translate` | 6 (+1 ignored) | 语言检测、段落切分、缓存键、tokenizer 修复、模型安装判定、运行时缺失提示；忽略测试验证真实英译中 |
+| `mail-desktop` | 20 | 命令层、演示语料归并、增量同步（mock IMAP）、HTML 文档生成、翻译设置与状态 |
 
 CI 在 Windows 上运行核心 crate 测试与前端构建；界面通过 WebView2 远程调试（CDP）进行端到端验证，并使用 `tools/` 下的 mock 服务器覆盖真实收发流程。
 
@@ -118,12 +122,13 @@ CI 在 Windows 上运行核心 crate 测试与前端构建；界面通过 WebVie
 
 漏洞或安全问题请通过 [SECURITY.md](SECURITY.md) 方式私下反馈，不要直接公开 Issue 附带真实邮件内容或凭据。
 
-## 已知限制（v0.1.0 测试版）
+## 已知限制（v0.2.0 测试版）
 
 - 已读/未读、星标、归档、删除目前**只修改本地状态**，不回写 IMAP 服务器，也不同步其它客户端的标志变化。
 - 同步范围仅「收件箱」（首次基线取最近 30 封，之后增量）；暂不支持「加载更早」分页与 Sent/自定义文件夹同步（发出的邮件保存在本地「已发送」）。
 - 邮件中 `cid:` 内嵌图片暂显示占位；CSS 变量、动画、`@font-face` 外链字体不保留。
 - 附件经前端 ↔ 后端以 base64 传递，建议单封总大小 ≤ 25MB。
+- 离线翻译当前仅英 → 简体中文；首次下载约 176MB 模型；HTML 邮件的译文以文本块显示在原文上方（保留原图文排版）；机器翻译质量中等（模型为 OPUS-MT 量化版，客套语/长难句可能生硬）。
 - 暂未提供自动更新与代码签名。
 - HTML 清洗器为自研白名单实现（非完整 HTML5 解析器），欢迎安全审计与 fuzz。
 

@@ -256,6 +256,10 @@ export interface SettingsView {
   signature: string;
   /** 允许加载远程图片的发件人白名单（完整地址 / @域名 / 域名） */
   remoteAllowSenders: string[];
+  /** 是否启用本地离线翻译按钮 */
+  translateEnabled: boolean;
+  /** 翻译目标语言（当前仅 zh） */
+  translateTargetLang: string;
   dataDir: string;
   dbPath: string;
   dbSizeBytes: number;
@@ -271,6 +275,8 @@ export interface SettingsPatch {
   syncIntervalMin?: number;
   signature?: string;
   remoteAllowSenders?: string[];
+  translateEnabled?: boolean;
+  translateTargetLang?: "zh";
 }
 
 export interface DraftAttachment {
@@ -326,4 +332,28 @@ export interface SyncResult {
   messageCount: number;
   threadCount: number;
   message: string;
+}
+
+
+export interface TranslationStatus {
+  modelInstalled: boolean;
+  modelDir: string;
+  modelSizeBytes: number;
+  downloadSizeBytes: number;
+  runtimeAvailable: boolean;
+  runtimeVersion: string;
+  runtimePath: string;
+  runtimeError: string | null;
+  modelId: string;
+  targetLang: string;
+}
+
+export interface TranslationResult {
+  messageId: number;
+  targetLang: string;
+  sourceLang: string;
+  translatedText: string;
+  skipped: boolean;
+  cached: boolean;
+  note: string | null;
 }

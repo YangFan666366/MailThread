@@ -1,0 +1,16 @@
+[package]
+name = "translate"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "本地离线英译中：ONNX Runtime + OPUS-MT（量化 ONNX）"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+ureq = { version = "2.12", default-features = false, features = ["tls"] }
+tokenizers = { version = "0.22.2", default-features = false, features = ["fancy-regex"] }
+
+[build-dependencies]
+cc = "1"

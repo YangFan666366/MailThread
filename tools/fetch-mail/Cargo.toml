@@ -17,6 +17,6 @@ tls = ["dep:native-tls", "imap/tls"]
 
 [dependencies]
 imap = { version = "2.4.1", default-features = false }
-mime-core = { version = "0.1.0", path = "../../crates/mime-core" }
+mime-core = { version = "0.2.0", path = "../../crates/mime-core" }
 native-tls = { version = "0.2.18", optional = true }
 serde_json = "1.0.157"

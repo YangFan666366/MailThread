@@ -378,6 +378,10 @@ struct SettingsUpdate {
     signature: Option<String>,
     /// 远程图片发件人白名单（完整地址 / @域名 / 域名）
     remote_allow_senders: Option<Vec<String>>,
+    /// 启用本地离线翻译按钮
+    translate_enabled: Option<bool>,
+    /// 翻译目标语言（当前仅 "zh"）
+    translate_target_lang: Option<String>,
 }
 
 #[derive(Serialize, Debug)]
@@ -388,6 +392,8 @@ struct SettingsView {
     sync_interval_min: u32,
     signature: String,
     remote_allow_senders: Vec<String>,
+    translate_enabled: bool,
+    translate_target_lang: String,
     data_dir: String,
     db_path: String,
     db_size_bytes: u64,
@@ -1933,6 +1939,11 @@ fn settings_view(st: &AppState) -> Result<SettingsView, String> {
     let remote_allow_senders: Vec<String> = get("remote_allow_senders")
         .and_then(|v| serde_json::from_str::<Vec<String>>(&v).ok())
         .unwrap_or_default();
+    let translate_enabled = get("translate_enabled").as_deref() == Some("1");
+    let translate_target_lang = match get("translate_target_lang").as_deref() {
+        Some("zh") | None => "zh".to_string(),
+        Some(v) => v.to_string(),
+    };
     let root = st.store.root().to_path_buf();
     let db_path = root.join("mail.db");
     let db_size_bytes = std::fs::metadata(&db_path).map(|m| m.len()).unwrap_or(0);
@@ -1942,6 +1953,8 @@ fn settings_view(st: &AppState) -> Result<SettingsView, String> {
         sync_interval_min,
         signature,
         remote_allow_senders,
+        translate_enabled,
+        translate_target_lang,
         data_dir: root.display().to_string(),
         db_path: db_path.display().to_string(),
         db_size_bytes,
@@ -2027,6 +2040,19 @@ fn apply_settings_update(st: &AppState, upd: &SettingsUpdate) -> Result<Settings
         let json = serde_json::to_string(&norm).map_err(|e| e.to_string())?;
         st.store
             .set_setting("remote_allow_senders", &json)
+            .map_err(|e| e.to_string())?;
+    }
+    if let Some(enabled) = upd.translate_enabled {
+        st.store
+            .set_setting("translate_enabled", if enabled { "1" } else { "0" })
+            .map_err(|e| e.to_string())?;
+    }
+    if let Some(lang) = &upd.translate_target_lang {
+        if lang != "zh" {
+            return Err("当前仅支持翻译成简体中文（zh）".into());
+        }
+        st.store
+            .set_setting("translate_target_lang", lang)
             .map_err(|e| e.to_string())?;
     }
     log_line("INFO", "设置已更新");
@@ -3061,6 +3087,224 @@ fn trash_message(state: State<'_, Mutex<AppState>>, id: i64) -> Result<(), Strin
     st.store.trash_message(id).map_err(|e| e.to_string())
 }
 
+// ---------------------------------------------------------------------------
+// 本地离线翻译（英 → 简体中文）
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+struct TranslationStatusView {
+    model_installed: bool,
+    model_dir: String,
+    model_size_bytes: u64,
+    download_size_bytes: u64,
+    runtime_available: bool,
+    runtime_version: String,
+    runtime_path: String,
+    runtime_error: Option<String>,
+    model_id: String,
+    target_lang: String,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+struct TranslationResult {
+    message_id: i64,
+    target_lang: String,
+    source_lang: String,
+    translated_text: String,
+    skipped: bool,
+    cached: bool,
+    note: Option<String>,
+}
+
+fn runtime_dll_path() -> PathBuf {
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_else(|| PathBuf::from("."));
+    translate::default_dll_path(&exe_dir)
+}
+
+fn translation_status_view(st: &AppState) -> TranslationStatusView {
+    let dir = translate::model_dir(st.store.root());
+    let dll = runtime_dll_path();
+    let rt = translate::runtime_info(&dll);
+    TranslationStatusView {
+        model_installed: translate::model_installed(&dir),
+        model_dir: dir.display().to_string(),
+        model_size_bytes: translate::model_size_bytes(&dir),
+        download_size_bytes: translate::MODEL_DOWNLOAD_BYTES,
+        runtime_available: rt.available,
+        runtime_version: rt.version,
+        runtime_path: rt.path,
+        runtime_error: rt.error,
+        model_id: translate::MODEL_ID.to_string(),
+        target_lang: translate::TARGET_LANG_ZH.to_string(),
+    }
+}
+
+#[tauri::command]
+fn translation_status(state: State<'_, Mutex<AppState>>) -> Result<TranslationStatusView, String> {
+    let st = state.lock().map_err(|_| "状态锁异常".to_string())?;
+    Ok(translation_status_view(&st))
+}
+
+/// 下载并校验离线翻译模型（约 176MB，仅首次需要联网；之后翻译全程离线）。
+#[tauri::command]
+async fn download_translation_model(
+    state: State<'_, Mutex<AppState>>,
+) -> Result<TranslationStatusView, String> {
+    let dir = {
+        let st = state.lock().map_err(|_| "状态锁异常".to_string())?;
+        translate::model_dir(st.store.root())
+    };
+    let dir_for_task = dir.clone();
+    let res = tauri::async_runtime::spawn_blocking(move || translate::install_model(&dir_for_task))
+        .await
+        .map_err(|e| format!("模型下载任务异常: {e}"))?;
+    match res {
+        Ok(()) => {
+            log_line("INFO", "离线翻译模型已安装并通过校验（opus-mt-en-zh-q8-v1）");
+        }
+        Err(e) => {
+            log_line("ERROR", &format!("download_translation_model: {e}"));
+            return Err(e);
+        }
+    }
+    let st = state.lock().map_err(|_| "状态锁异常".to_string())?;
+    Ok(translation_status_view(&st))
+}
+
+#[tauri::command]
+fn delete_translation_model(
+    state: State<'_, Mutex<AppState>>,
+) -> Result<TranslationStatusView, String> {
+    let st = state.lock().map_err(|_| "状态锁异常".to_string())?;
+    let dir = translate::model_dir(st.store.root());
+    translate::remove_model(&dir)?;
+    log_line("INFO", "离线翻译模型已删除");
+    Ok(translation_status_view(&st))
+}
+
+#[tauri::command]
+fn clear_translation_cache(state: State<'_, Mutex<AppState>>) -> Result<usize, String> {
+    let st = state.lock().map_err(|_| "状态锁异常".to_string())?;
+    let n = st.store.clear_translations().map_err(|e| e.to_string())?;
+    log_line("INFO", &format!("已清除本地译文缓存 {n} 条"));
+    Ok(n)
+}
+
+/// 翻译一封邮件（仅“新内容”，即剥离引用/签名后的正文）为简体中文。
+/// 全程使用本地离线模型；结果按（消息 + 模型 + 原文哈希）缓存在本地 SQLite。
+#[tauri::command]
+async fn translate_message(
+    state: State<'_, Mutex<AppState>>,
+    message_id: i64,
+) -> Result<TranslationResult, String> {
+    let target = translate::TARGET_LANG_ZH.to_string();
+    let (model_dir, source, source_hash) = {
+        let st = state.lock().map_err(|_| "状态锁异常".to_string())?;
+        let all = st.store.all_settings().map_err(|e| e.to_string())?;
+        if all.get("translate_enabled").map(|v| v.as_str()) != Some("1") {
+            return Err("翻译功能未启用，请先到 设置 → 翻译 打开开关".into());
+        }
+        let sm = st
+            .store
+            .message(message_id)
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| "邮件不存在".to_string())?;
+        let raw = plain_body(&sm.msg);
+        let stripped = quoting::strip_quotes(&raw);
+        let source = if stripped.new_content.trim().is_empty() {
+            raw.trim().to_string()
+        } else {
+            stripped.new_content.trim().to_string()
+        };
+        if source.is_empty() {
+            return Err("这封邮件没有可翻译的正文".into());
+        }
+        let lang = translate::detect_lang(&source);
+        if lang == translate::Lang::Zh {
+            return Ok(TranslationResult {
+                message_id,
+                target_lang: target,
+                source_lang: "zh".into(),
+                translated_text: String::new(),
+                skipped: true,
+                cached: false,
+                note: Some("正文已是中文，无需翻译".into()),
+            });
+        }
+        if !translate::needs_translation(&source) {
+            return Ok(TranslationResult {
+                message_id,
+                target_lang: target,
+                source_lang: "other".into(),
+                translated_text: String::new(),
+                skipped: true,
+                cached: false,
+                note: Some("未检测到需要翻译的英文内容".into()),
+            });
+        }
+        let source_hash = translate::cache_key(&source);
+        if let Some(hit) = st
+            .store
+            .get_translation(message_id, &target, translate::MODEL_ID, &source_hash)
+            .map_err(|e| e.to_string())?
+        {
+            return Ok(TranslationResult {
+                message_id,
+                target_lang: target,
+                source_lang: "en".into(),
+                translated_text: hit,
+                skipped: false,
+                cached: true,
+                note: None,
+            });
+        }
+        let model_dir = translate::model_dir(st.store.root());
+        (model_dir, source, source_hash)
+    };
+
+    let dll = runtime_dll_path();
+    let source_for_task = source.clone();
+    let dir_for_task = model_dir.clone();
+    let out = tauri::async_runtime::spawn_blocking(move || {
+        translate::translate_en_zh(&dir_for_task, &dll, &source_for_task)
+    })
+    .await
+    .map_err(|e| format!("翻译任务异常: {e}"))?;
+    let translated = match out {
+        Ok(t) => t,
+        Err(e) => {
+            log_line("ERROR", &format!("translate_message({message_id}): {e}"));
+            return Err(e);
+        }
+    };
+    let st = state.lock().map_err(|_| "状态锁异常".to_string())?;
+    st.store
+        .save_translation(message_id, &target, translate::MODEL_ID, &source_hash, &translated)
+        .map_err(|e| e.to_string())?;
+    log_line(
+        "INFO",
+        &format!(
+            "translate_message({message_id}): 本地离线翻译完成（{} 字符原文 → {} 字符译文）",
+            source.chars().count(),
+            translated.chars().count()
+        ),
+    );
+    Ok(TranslationResult {
+        message_id,
+        target_lang: target,
+        source_lang: "en".into(),
+        translated_text: translated,
+        skipped: false,
+        cached: false,
+        note: None,
+    })
+}
+
 #[tauri::command]
 fn get_settings(state: State<'_, Mutex<AppState>>) -> Result<SettingsView, String> {
     let st = state.lock().map_err(|_| "状态锁异常".to_string())?;
@@ -3342,7 +3586,13 @@ fn main() {
             list_drafts,
             get_draft,
             delete_draft,
-            sync_account
+            sync_account,
+            // 本地离线翻译
+            translation_status,
+            download_translation_model,
+            delete_translation_model,
+            clear_translation_cache,
+            translate_message
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
@@ -3816,6 +4066,8 @@ mod tests {
         assert_eq!(v.sync_interval_min, 15);
         assert_eq!(v.signature, "");
         assert_eq!(v.license, "MIT");
+        assert!(!v.translate_enabled, "翻译按钮默认关闭");
+        assert_eq!(v.translate_target_lang, "zh");
         assert!(!v.version.is_empty());
         assert!(v.data_dir.len() > 0 && v.db_path.ends_with("mail.db"));
         assert!(v.log_path.ends_with("app.log"));
@@ -3828,6 +4080,8 @@ mod tests {
                 sync_interval_min: Some(30),
                 signature: Some("张三\n销售部".into()),
                 remote_allow_senders: Some(vec!["Boss@Example.com".into(), "@trusted.org".into(), "Boss@example.com".into()]),
+                translate_enabled: Some(true),
+                translate_target_lang: Some("zh".into()),
             },
         )
         .unwrap();
@@ -3840,6 +4094,8 @@ mod tests {
             vec!["boss@example.com".to_string(), "@trusted.org".to_string()],
             "白名单应规范化小写并去重"
         );
+        assert!(v.translate_enabled, "翻译开关应保存为开启");
+        assert_eq!(v.translate_target_lang, "zh");
 
         // 部分更新保留其它键
         let v = apply_settings_update(
@@ -3850,12 +4106,15 @@ mod tests {
                 sync_interval_min: Some(0),
                 signature: None,
                 remote_allow_senders: None,
+                translate_enabled: None,
+                translate_target_lang: None,
             },
         )
         .unwrap();
         assert_eq!(v.theme, "dark");
         assert_eq!(v.remote_images, "allow");
         assert_eq!(v.sync_interval_min, 0);
+        assert!(v.translate_enabled, "部分更新不应重置翻译开关");
 
         // 非法值拒绝
         let bad = |p: SettingsUpdate| apply_settings_update(&st, &p).unwrap_err();
@@ -3874,6 +4133,18 @@ mod tests {
             ..Default::default()
         })
         .contains("白名单条目无效"));
+        assert!(bad(SettingsUpdate {
+            translate_target_lang: Some("en".into()),
+            ..Default::default()
+        })
+        .contains("简体中文"));
+
+        // 离线翻译状态：全新测试库未安装模型（运行时不强求）
+        let ts = translation_status_view(&st);
+        assert!(!ts.model_installed);
+        assert_eq!(ts.model_id, translate::MODEL_ID);
+        assert!(ts.download_size_bytes > 100 * 1024 * 1024);
+        assert!(ts.model_dir.contains("models"));
     }
 
     #[test]

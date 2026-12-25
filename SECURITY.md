@@ -14,6 +14,7 @@
 - 邮件 HTML/CSS 清洗与沙箱渲染（`crates/html-sanitize`、`ui/src/ConversationView.tsx`、`TraditionalView.tsx`）
 - 外链处理与协议校验（`src-tauri/src/main.rs` 的 `is_openable_external` / `open_browser`）
 - 本地凭据加密（`crates/storage` 的 DPAPI 实现）
+- 离线翻译（`crates/translate`、`onnxruntime.dll` 加载、模型下载校验；翻译过程不应产生网络请求、不应记录邮件内容）
 - IMAP/SMTP/OAuth2 协议处理
 
 ## 安全设计摘要
@@ -22,7 +23,8 @@
 - 远程图片默认阻止，仅允许 `data:image` 位图；CSS `url()` 遵循同一策略。
 - 账号凭据与 OAuth2 令牌使用 Windows DPAPI 加密保存，仅当前 Windows 用户可解密。
 - 应用不包含遥测，不上传本地数据。
+- 本地翻译只在本机进程内运行，邮件内容不发送给任何在线翻译服务；翻译模型首次从固定镜像下载并做 SHA-256 校验。
 
 ## 支持版本
 
-当前仅维护最新发布版本（`v0.1.x` 测试版）。
+当前仅维护最新发布版本（`v0.2.x` 测试版）。

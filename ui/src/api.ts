@@ -23,6 +23,8 @@ import type {
   ThreadDetail,
   ThreadSummary,
   TokenSet,
+  TranslationResult,
+  TranslationStatus,
 } from "./types";
 
 export const api = {
@@ -79,4 +81,12 @@ export const api = {
   deleteDraft: (id: number) => invoke<void>("delete_draft", { id }),
   syncAccount: (accountId?: number | null) =>
     invoke<SyncResult>("sync_account", { accountId: accountId ?? null }),
+  translationStatus: () => invoke<TranslationStatus>("translation_status"),
+  downloadTranslationModel: () =>
+    invoke<TranslationStatus>("download_translation_model"),
+  deleteTranslationModel: () =>
+    invoke<TranslationStatus>("delete_translation_model"),
+  clearTranslationCache: () => invoke<number>("clear_translation_cache"),
+  translateMessage: (messageId: number) =>
+    invoke<TranslationResult>("translate_message", { messageId }),
 };

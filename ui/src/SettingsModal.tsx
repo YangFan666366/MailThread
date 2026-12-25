@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
-import type { AccountInfo, SettingsView } from "./types";
+import type { AccountInfo, SettingsView, TranslationStatus } from "./types";
 import { humanSize } from "./util";
 
 interface Props {
@@ -34,6 +34,12 @@ export function SettingsModal({
   const [syncMin, setSyncMin] = useState(15);
   const [signature, setSignature] = useState("");
   const [allowSenders, setAllowSenders] = useState<string[]>([]);
+  const [translateEnabled, setTranslateEnabled] = useState(false);
+  const [trStatus, setTrStatus] = useState<TranslationStatus | null>(null);
+  const [trBusy, setTrBusy] = useState<"download" | "delete" | null>(null);
+  const [trError, setTrError] = useState<string | null>(null);
+  const [trNote, setTrNote] = useState<string | null>(null);
+  const [trConfirmDelete, setTrConfirmDelete] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** 待确认删除的账号（二次确认后才真正删除） */
@@ -47,11 +53,33 @@ export function SettingsModal({
     setSyncMin(settings.syncIntervalMin);
     setSignature(settings.signature);
     setAllowSenders(settings.remoteAllowSenders ?? []);
+    setTranslateEnabled(!!settings.translateEnabled);
     setError(null);
     setSaving(false);
     setPendingDelete(null);
     setRemoving(false);
+    setTrError(null);
+    setTrNote(null);
+    setTrBusy(null);
+    setTrConfirmDelete(false);
   }, [open, settings]);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    setTrStatus(null);
+    api
+      .translationStatus()
+      .then((st) => {
+        if (!cancelled) setTrStatus(st);
+      })
+      .catch((e) => {
+        if (!cancelled) setTrError(String(e));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
 
   if (!open || !settings) return null;
 
@@ -66,12 +94,60 @@ export function SettingsModal({
         syncIntervalMin: Number(syncMin) || 0,
         signature,
         remoteAllowSenders: allowSenders,
+        translateEnabled,
+        translateTargetLang: "zh",
       });
       onSaved(next);
     } catch (e) {
       setError(String(e));
     } finally {
       setSaving(false);
+    }
+  };
+
+  const downloadModel = async () => {
+    if (trBusy) return;
+    setTrError(null);
+    setTrNote(null);
+    setTrConfirmDelete(false);
+    setTrBusy("download");
+    try {
+      const st = await api.downloadTranslationModel();
+      setTrStatus(st);
+      setTrNote("离线翻译模型已安装，并通过 SHA-256 校验。");
+    } catch (e) {
+      setTrError(String(e));
+    } finally {
+      setTrBusy(null);
+    }
+  };
+
+  const deleteModel = async () => {
+    if (trBusy) return;
+    setTrError(null);
+    setTrNote(null);
+    setTrBusy("delete");
+    try {
+      const st = await api.deleteTranslationModel();
+      setTrStatus(st);
+      setTrConfirmDelete(false);
+      setTrNote("离线翻译模型已删除（已安装的原文与译文缓存不受影响）。");
+    } catch (e) {
+      setTrError(String(e));
+    } finally {
+      setTrBusy(null);
+    }
+  };
+
+  const clearTranslationCache = async () => {
+    if (trBusy) return;
+    setTrError(null);
+    setTrNote(null);
+    try {
+      const n = await api.clearTranslationCache();
+      setTrNote(`已清除 ${n} 条译文缓存。`);
+    } catch (e) {
+      setTrError(String(e));
     }
   };
 
@@ -217,6 +293,112 @@ export function SettingsModal({
                 placeholder={"例如：\n张三\n销售部\n电话：13800000000"}
               />
             </label>
+          </section>
+
+          <section className="settings-section">
+            <div className="settings-title">翻译（本地离线）</div>
+            <div className="settings-row">
+              <div>
+                <div className="settings-label">启用邮件翻译按钮</div>
+                <div className="settings-hint">
+                  开启后，对话气泡与传统视图会出现「翻译」按钮：把英文邮件的新内容（已去除引用/签名）译成简体中文。模型在本机运行，不联网、不上传邮件内容。
+                </div>
+              </div>
+              <label className="switch-line">
+                <input
+                  type="checkbox"
+                  checked={translateEnabled}
+                  onChange={(e) => setTranslateEnabled(e.target.checked)}
+                />
+                <span>{translateEnabled ? "已开启" : "已关闭"}</span>
+              </label>
+            </div>
+            <div className="settings-row">
+              <div>
+                <div className="settings-label">离线翻译模型（英 → 简体中文）</div>
+                <div className="settings-hint">
+                  OPUS-MT 量化模型，下载约{" "}
+                  {Math.round(((trStatus?.downloadSizeBytes ?? 175693434) as number) / 1024 / 1024)} MB；
+                  首次下载需要联网，之后翻译完全离线。运行时：
+                  {trStatus
+                    ? trStatus.runtimeAvailable
+                      ? `已就绪（onnxruntime ${trStatus.runtimeVersion || "1.20"}）`
+                      : "不可用（缺少 onnxruntime.dll，请使用完整安装包）"
+                    : "检测中…"}
+                  {trStatus?.modelInstalled
+                    ? `；已安装，占用 ${humanSize(trStatus.modelSizeBytes)}。`
+                    : "；尚未安装。"}
+                </div>
+                {trStatus?.modelDir && (
+                  <div className="settings-hint mono">{trStatus.modelDir}</div>
+                )}
+                {trStatus && !trStatus.runtimeAvailable && trStatus.runtimeError && (
+                  <div className="settings-hint translate-warn">{trStatus.runtimeError}</div>
+                )}
+              </div>
+              <div className="translate-actions">
+                {trStatus?.modelInstalled ? (
+                  <>
+                    <span className="badge-ok">已安装</span>
+                    {trConfirmDelete ? (
+                      <>
+                        <button
+                          className="btn btn-sm btn-danger-solid"
+                          onClick={() => void deleteModel()}
+                          disabled={trBusy !== null}
+                        >
+                          {trBusy === "delete" ? "删除中…" : "确认删除模型"}
+                        </button>
+                        <button
+                          className="btn btn-sm"
+                          onClick={() => setTrConfirmDelete(false)}
+                          disabled={trBusy !== null}
+                        >
+                          取消
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        className="btn btn-sm btn-danger"
+                        onClick={() => setTrConfirmDelete(true)}
+                        disabled={trBusy !== null}
+                      >
+                        删除模型
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <button
+                    className="btn btn-sm btn-primary"
+                    onClick={() => void downloadModel()}
+                    disabled={trBusy !== null}
+                    title="从镜像下载并通过 SHA-256 校验（约 176MB）"
+                  >
+                    {trBusy === "download" ? "下载中（约 168MB）…" : "下载翻译模型"}
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="settings-row">
+              <div>
+                <div className="settings-label">译文缓存</div>
+                <div className="settings-hint">
+                  已翻译的邮件按「消息 + 模型 + 原文哈希」缓存到本地 SQLite，重复打开不重算；清除后下次翻译会重新推理。
+                </div>
+              </div>
+              <button
+                className="btn btn-sm"
+                onClick={() => void clearTranslationCache()}
+                disabled={trBusy !== null}
+              >
+                清除译文缓存
+              </button>
+            </div>
+            {trError && <div className="test-result fail">翻译设置：{trError}</div>}
+            {trNote && <div className="test-result ok">{trNote}</div>}
+            <div className="settings-hint">
+              当前仅支持英译简体中文；HTML 邮件保留原图文排版，译文以文本块显示在原文上方；模型许可 Apache-2.0（Helsinki-NLP/opus-mt-en-zh，ONNX 导出 Xenova），ONNX Runtime 为 MIT。
+            </div>
           </section>
 
           <section className="settings-section">

@@ -806,6 +806,7 @@ export default function App() {
           onSetRead={setMsgRead}
           onTrash={trashMsg}
           onOpenThread={openThreadFromTraditional}
+          translateEnabled={settings?.translateEnabled ?? false}
         />
       );
     }
@@ -820,6 +821,7 @@ export default function App() {
         remoteImages={settings?.remoteImages ?? "block"}
         remoteAllowSenders={settings?.remoteAllowSenders ?? []}
         onAllowSender={allowSenderRemote}
+        translateEnabled={settings?.translateEnabled ?? false}
       />
     );
   };
@@ -830,7 +832,7 @@ export default function App() {
         <div className="brand">
           <span className="brand-mark">✉</span>
           <span className="brand-name">对话式邮箱</span>
-          <span className="stage-pill">0.1.0 测试版</span>
+          <span className="stage-pill">0.2.0 测试版</span>
         </div>
         <div className="topbar-actions">
           <div className="seg" title="对话视图 ↔ 传统视图（共享同一份本地数据）">

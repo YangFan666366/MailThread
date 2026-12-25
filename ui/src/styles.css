@@ -653,3 +653,72 @@ ul { list-style: none; margin: 0; padding: 0; }
 }
 :root[data-theme="dark"] .att-saved { color: #7ee2a8; background: #1c3327; }
 .msg.mine .att-saved { background: rgba(255, 255, 255, 0.2); color: #fff; }
+
+/* ---------- 本地离线翻译 ---------- */
+.translation-box {
+  margin: 0 0 8px; padding: 8px 10px; border-radius: 10px;
+  background: #f2f4ff; border: 1px solid #d9dfff; color: var(--ink);
+}
+.msg.mine .bubble .translation-box {
+  background: rgba(255, 255, 255, 0.18); border-color: rgba(255, 255, 255, 0.4); color: #fff;
+}
+.read-pane .translation-box { margin: 10px 0 12px; }
+.translation-head {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  margin-bottom: 4px; font-size: 11.5px; line-height: 1.4;
+}
+.translation-title { font-weight: 700; color: var(--accent); }
+.msg.mine .bubble .translation-title { color: #fff; }
+.translation-tag { opacity: 0.72; }
+.translation-modes { display: inline-flex; gap: 4px; margin-left: auto; }
+.translation-mode {
+  border: 1px solid currentColor; background: transparent; color: inherit;
+  opacity: 0.65; border-radius: 6px; padding: 0 6px; font-size: 11px;
+  line-height: 1.65; cursor: pointer; font-family: inherit;
+}
+.translation-mode:hover { opacity: 1; }
+.translation-mode.active {
+  opacity: 1; background: rgba(91, 108, 249, 0.14);
+  border-color: var(--accent); color: var(--accent); font-weight: 600;
+}
+.msg.mine .bubble .translation-mode.active {
+  background: rgba(255, 255, 255, 0.28); border-color: #fff; color: #fff;
+}
+.translation-text {
+  white-space: pre-wrap; word-break: break-word;
+  font-size: 13.5px; line-height: 1.68;
+}
+.translation-msg { margin-top: 4px; font-size: 12px; color: var(--sub); }
+.translation-msg.err { color: #b23a3a; }
+.msg.mine .translation-msg { color: #fff; opacity: 0.85; text-align: right; }
+.msg.mine .translation-msg.err { color: #ffe0e0; opacity: 1; }
+.translation-btn { font-weight: 600; }
+.switch-line {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px;
+  color: var(--ink); cursor: pointer; white-space: nowrap;
+}
+.switch-line input { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; }
+.translate-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.badge-ok {
+  background: #1c3327; color: #7ee2a8; border-radius: 999px;
+  padding: 1px 8px; font-size: 11px; font-weight: 600; white-space: nowrap;
+}
+.translate-warn { color: #b45309; word-break: break-word; }
+
+:root[data-theme="dark"] .translation-box,
+:root[data-theme="dark"] .msg.theirs .bubble .translation-box {
+  background: #1e2538; border-color: #35405e; color: var(--ink);
+}
+:root[data-theme="dark"] .msg.theirs .bubble .translation-title { color: #b7c1ff; }
+:root[data-theme="dark"] .msg.mine .bubble .translation-box {
+  background: rgba(255, 255, 255, 0.16); border-color: rgba(255, 255, 255, 0.36); color: #fff;
+}
+:root[data-theme="dark"] .msg.mine .bubble .translation-title { color: #fff; }
+:root[data-theme="dark"] .translation-mode.active {
+  background: rgba(124, 140, 255, 0.2); color: #b7c1ff; border-color: #7c8cff;
+}
+:root[data-theme="dark"] .msg.mine .bubble .translation-mode.active {
+  background: rgba(255, 255, 255, 0.28); border-color: #fff; color: #fff;
+}
+:root[data-theme="dark"] .translate-warn { color: #ffd27a; }
+:root[data-theme="dark"] .switch-line { color: var(--ink); }

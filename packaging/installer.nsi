@@ -1,6 +1,6 @@
 ﻿Unicode true
 !ifndef PRODUCT_VERSION
-  !define PRODUCT_VERSION "0.1.0"
+  !define PRODUCT_VERSION "0.2.0"
 !endif
 !ifndef SOURCE_DIR
   !define SOURCE_DIR "${__FILEDIR__}\..\dist\windows-x64"
@@ -48,6 +48,7 @@ Section "安装 对话式邮箱" SEC_MAIN
   SetOutPath "$INSTDIR"
   File "${SOURCE_DIR}\mail-desktop.exe"
   File "${SOURCE_DIR}\WebView2Loader.dll"
+  File "${SOURCE_DIR}\onnxruntime.dll"
   File "${SOURCE_DIR}\README.md"
   File "${SOURCE_DIR}\LICENSE"
   WriteUninstaller "$INSTDIR\uninstall.exe"
@@ -70,6 +71,7 @@ SectionEnd
 Section "Uninstall"
   Delete "$INSTDIR\mail-desktop.exe"
   Delete "$INSTDIR\WebView2Loader.dll"
+  Delete "$INSTDIR\onnxruntime.dll"
   Delete "$INSTDIR\README.md"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\uninstall.exe"

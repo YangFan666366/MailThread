@@ -13,7 +13,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Cargo tests (core crates)
-        run: cargo test -p mime-core -p threading -p quoting -p html-sanitize -p storage -p mail-send -p oauth2
+        run: cargo test -p mime-core -p threading -p quoting -p html-sanitize -p storage -p mail-send -p oauth2 -p translate
 
   frontend:
     runs-on: ubuntu-latest

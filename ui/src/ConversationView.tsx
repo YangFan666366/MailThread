@@ -3,6 +3,8 @@ import { createPortal } from "react-dom";
 import type { MessageView, ThreadDetail } from "./types";
 import { AttachmentCard } from "./AttachmentCard";
 import { fmtFullTime, hashColor, initialOf, prettyNameOf, senderInAllowlist } from "./util";
+import { useMessageTranslation } from "./useTranslation";
+import { TranslationPanel } from "./TranslationPanel";
 
 export type ReplyKind = "reply" | "replyAll" | "forward";
 
@@ -20,6 +22,7 @@ function MessageBubble({
   remoteImages,
   remoteAllowSenders,
   onAllowSender,
+  translateEnabled,
 }: {
   threadId: number;
   msg: MessageView;
@@ -27,8 +30,10 @@ function MessageBubble({
   remoteImages: string;
   remoteAllowSenders: string[];
   onAllowSender: (address: string) => void;
+  translateEnabled: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const tr = useMessageTranslation(msg.index, translateEnabled);
   const hasHtml = !!msg.htmlBlocked;
   const defaultAllowRemote =
     remoteImages === "allow" || senderInAllowlist(msg.fromAddress, remoteAllowSenders);
@@ -61,6 +66,7 @@ function MessageBubble({
   const who = msg.fromName?.trim() || prettyNameOf(msg.fromAddress);
   const folderTag = FOLDER_LABEL[msg.folder];
   const showHtml = hasHtml && htmlMode;
+  const showOriginal = !tr.info || tr.mode !== "translation";
   const frameDoc = loadRemote ? msg.htmlRemote ?? msg.htmlBlocked : msg.htmlBlocked;
 
   return (
@@ -76,8 +82,13 @@ function MessageBubble({
           {folderTag && <span className="folder-tag">{folderTag}</span>}
           <span className="msg-time">{fmtFullTime(msg.dateTimestamp, msg.date)}</span>
         </div>
-        <div className={`bubble ${showHtml ? "html-bubble" : ""}`}>
-          {showHtml ? (
+        <div
+          className={`bubble ${showHtml && showOriginal ? "html-bubble" : ""} ${
+            tr.info ? "has-translation" : ""
+          }`}
+        >
+          <TranslationPanel tr={tr} />
+          {showOriginal && (showHtml ? (
             <>
               <div className="bubble-html-bar">
                 {loadRemote ? (
@@ -145,7 +156,7 @@ function MessageBubble({
             <div className="bubble-body">
               {msg.bodyNew || (hasHtml ? "（本次无新增正文，可点「图文显示」查看完整邮件）" : "（本次无新增正文）")}
             </div>
-          )}
+          ))}
           {msg.attachments.length > 0 && (
             <div className="att-list">
               {msg.attachments.map((a) => (
@@ -154,6 +165,11 @@ function MessageBubble({
             </div>
           )}
         </div>
+        {(tr.error || tr.note) && (
+          <div className={`translation-msg ${tr.error ? "err" : ""}`}>
+            {tr.error ? `翻译失败：${tr.error}` : tr.note}
+          </div>
+        )}
         <div className="msg-tools">
           {!msg.isMe && (
             <>
@@ -168,6 +184,16 @@ function MessageBubble({
           <button className="link-btn" onClick={() => onReply("forward", msg)}>
             转发
           </button>
+          {translateEnabled && (
+            <button
+              className="link-btn translation-btn"
+              onClick={() => void tr.trigger()}
+              disabled={tr.loading}
+              title="使用本地离线模型把去引用后的正文译成简体中文（不联网、不上传邮件内容）"
+            >
+              {tr.loading ? "翻译中…" : tr.info ? (tr.mode === "original" ? "显示译文" : "译文") : "翻译"}
+            </button>
+          )}
           {hasHtml && (
             <button
               className="link-btn"
@@ -303,6 +329,8 @@ interface ConversationProps {
   remoteImages: string;
   remoteAllowSenders: string[];
   onAllowSender: (address: string) => void;
+  /** 是否显示本地离线翻译按钮（设置 → 翻译） */
+  translateEnabled: boolean;
 }
 
 export function ConversationView({
@@ -315,6 +343,7 @@ export function ConversationView({
   remoteImages,
   remoteAllowSenders,
   onAllowSender,
+  translateEnabled,
 }: ConversationProps) {
   if (!detail) {
     return (
@@ -369,6 +398,7 @@ export function ConversationView({
             remoteImages={remoteImages}
             remoteAllowSenders={remoteAllowSenders}
             onAllowSender={onAllowSender}
+            translateEnabled={translateEnabled}
           />
         ))}
       </div>

@@ -1,5 +1,12 @@
 # 更新日志
 
+## v0.2.0（2026-12-25）
+
+### 新增
+
+- **本地离线翻译（英 → 简体中文）**：新 crate `crates/translate`（ONNX Runtime C API shim + OPUS-MT `Xenova/opus-mt-en-zh` 量化 ONNX 三模型 + HuggingFace tokenizers）；`translation_cache` 本地缓存表；设置 → 翻译（启用开关、模型下载/删除、清除缓存）；消息气泡与传统视图「翻译」按钮、译文块（对照/仅译文/仅原文）；模型按 SHA-256 校验下载，翻译全程不联网。
+- 打包加入 `onnxruntime.dll`；新增 `tools/fetch-ort-runtime.py` 供源码构建获取运行时；CI 增加 `translate` crate 测试。
+
 ## v0.1.0（2026-12-25）
 
 首个公开测试版（Windows x64）。

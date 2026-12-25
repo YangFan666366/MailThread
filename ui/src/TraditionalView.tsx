@@ -3,6 +3,8 @@ import type { MessageDetail } from "./types";
 import { AttachmentCard } from "./AttachmentCard";
 import { fmtFullTime, hashColor, initialOf, prettyNameOf } from "./util";
 import type { ReplyKind } from "./ConversationView";
+import { useMessageTranslation } from "./useTranslation";
+import { TranslationPanel } from "./TranslationPanel";
 
 const FOLDER_LABEL: Record<string, string> = {
   INBOX: "收件箱",
@@ -24,6 +26,8 @@ interface Props {
   onSetRead: (id: number, read: boolean) => void;
   onTrash: (id: number) => void;
   onOpenThread: (threadId: number) => void;
+  /** 是否显示本地离线翻译按钮 */
+  translateEnabled: boolean;
 }
 
 /**
@@ -42,9 +46,11 @@ export function TraditionalView({
   onSetRead,
   onTrash,
   onOpenThread,
+  translateEnabled,
 }: Props) {
   const [htmlMode, setHtmlMode] = useState(true);
   const [loadRemote, setLoadRemote] = useState(defaultAllowRemote);
+  const tr = useMessageTranslation(detail?.id ?? null, translateEnabled);
 
   useEffect(() => {
     if (!detail) return;
@@ -103,6 +109,16 @@ export function TraditionalView({
           <button className="btn btn-sm" onClick={() => onReply("forward", detail.id)} title="转发此邮件">
             转发
           </button>
+          {translateEnabled && (
+            <button
+              className="btn btn-sm"
+              onClick={() => void tr.trigger()}
+              disabled={tr.loading}
+              title="使用本地离线模型把去引用后的正文译成简体中文（不联网、不上传邮件内容）"
+            >
+              {tr.loading ? "翻译中…" : tr.info ? (tr.mode === "original" ? "显示译文" : "译文") : "翻译"}
+            </button>
+          )}
           <button
             className="btn btn-sm"
             onClick={() => onToggleStar(detail.id)}
@@ -221,7 +237,10 @@ export function TraditionalView({
           )}
         </div>
 
-        {htmlMode && hasHtml ? (
+        {tr.error && <div className="translation-msg err">翻译失败：{tr.error}</div>}
+        {tr.note && <div className="translation-msg">{tr.note}</div>}
+        <TranslationPanel tr={tr} />
+        {tr.info && tr.mode === "translation" ? null : htmlMode && hasHtml ? (
           <>
             <iframe
               className="mail-html-frame"

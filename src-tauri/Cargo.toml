@@ -24,6 +24,7 @@ html-sanitize = { path = "../crates/html-sanitize" }
 storage = { path = "../crates/storage" }
 mail-send = { path = "../crates/mail-send" }
 oauth2 = { path = "../crates/oauth2" }
+translate = { path = "../crates/translate" }
 imap = "2.4.1"
 native-tls = "0.2"
 rfd = { version = "0.18", default-features = false }
