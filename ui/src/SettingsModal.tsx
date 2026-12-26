@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 import type { AccountInfo, SettingsView, TranslationStatus } from "./types";
 import { humanSize } from "./util";
+import { AccountEditModal } from "./AccountEditModal";
 
 interface Props {
   open: boolean;
@@ -45,6 +46,10 @@ export function SettingsModal({
   /** 待确认删除的账号（二次确认后才真正删除） */
   const [pendingDelete, setPendingDelete] = useState<AccountInfo | null>(null);
   const [removing, setRemoving] = useState(false);
+  const [editingAccount, setEditingAccount] = useState<AccountInfo | null>(null);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupNote, setBackupNote] = useState<string | null>(null);
+  const [backupError, setBackupError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open || !settings) return;
@@ -58,6 +63,10 @@ export function SettingsModal({
     setSaving(false);
     setPendingDelete(null);
     setRemoving(false);
+    setEditingAccount(null);
+    setBackupBusy(false);
+    setBackupNote(null);
+    setBackupError(null);
     setTrError(null);
     setTrNote(null);
     setTrBusy(null);
@@ -148,6 +157,25 @@ export function SettingsModal({
       setTrNote(`已清除 ${n} 条译文缓存。`);
     } catch (e) {
       setTrError(String(e));
+    }
+  };
+
+  const doBackup = async () => {
+    if (backupBusy) return;
+    setBackupBusy(true);
+    setBackupError(null);
+    setBackupNote(null);
+    try {
+      const res = await api.backupData();
+      if (res) {
+        setBackupNote(
+          `备份完成：${res.path}（${humanSize(res.sizeBytes)}，${res.files} 个附件文件）`
+        );
+      }
+    } catch (e) {
+      setBackupError(String(e));
+    } finally {
+      setBackupBusy(false);
     }
   };
 
@@ -419,13 +447,26 @@ export function SettingsModal({
                       {a.hasSecret ? "已加密保存" : "未保存"}
                     </div>
                   </div>
-                  <button
-                    className="btn btn-sm btn-danger"
-                    onClick={() => setPendingDelete(a)}
-                    disabled={saving || removing || pendingDelete !== null}
-                  >
-                    删除账号…
-                  </button>
+                  <div className="account-actions">
+                    <button
+                      className="btn btn-sm"
+                      onClick={() => {
+                        setPendingDelete(null);
+                        setEditingAccount(a);
+                      }}
+                      disabled={saving || removing}
+                      title="修改显示名、账号签名、服务器配置或密码/授权码"
+                    >
+                      编辑
+                    </button>
+                    <button
+                      className="btn btn-sm btn-danger"
+                      onClick={() => setPendingDelete(a)}
+                      disabled={saving || removing || pendingDelete !== null}
+                    >
+                      删除账号…
+                    </button>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -455,6 +496,7 @@ export function SettingsModal({
               </div>
             )}
             <div className="settings-hint">
+              点「编辑」可修改显示名、账号级签名（覆盖全局签名）、IMAP/SMTP 服务器与密码/授权码，无需删除重加。
               删除账号的入口只在这里（设置 → 账号管理），不会出现在主界面账号列表上，避免误点。
             </div>
           </section>
@@ -473,6 +515,31 @@ export function SettingsModal({
             </div>
             <div className="settings-hint">
               邮件缓存、全文索引、设置与草稿都在本地 SQLite；凭据经 Windows DPAPI 加密后存入数据库，不落明文。
+            </div>
+            <div className="storage-actions">
+              <button
+                className="btn btn-sm"
+                onClick={() => void doBackup()}
+                disabled={backupBusy}
+                title="选择保存目录；生成数据库一致性快照并复制附件/草稿附件（不含可重新下载的翻译模型与日志）"
+              >
+                {backupBusy ? "备份中…" : "备份数据…"}
+              </button>
+              <button
+                className="btn btn-sm"
+                onClick={() => {
+                  api.openDataDir().catch((e) => setBackupError(String(e)));
+                }}
+                title="用系统文件管理器打开本地数据目录"
+              >
+                打开数据目录
+              </button>
+            </div>
+            {backupError && <div className="test-result fail">备份：{backupError}</div>}
+            {backupNote && <div className="test-result ok">{backupNote}</div>}
+            <div className="settings-hint">
+              备份目录内是标准的 mail.db 与附件文件：换机时把它们放回数据目录即可恢复；恢复前请先退出应用。
+              凭据由 DPAPI 加密，只有同一 Windows 账户可解密。
             </div>
           </section>
 
@@ -507,6 +574,14 @@ export function SettingsModal({
           </button>
         </div>
       </div>
+      <AccountEditModal
+        account={editingAccount}
+        onClose={() => setEditingAccount(null)}
+        onSaved={async () => {
+          setEditingAccount(null);
+          await onAccountsChanged();
+        }}
+      />
     </div>
   );
 }

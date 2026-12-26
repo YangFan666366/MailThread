@@ -25,6 +25,9 @@ import type {
   TokenSet,
   TranslationResult,
   TranslationStatus,
+  LoadOlderResult,
+  UpdateAccountInput,
+  BackupResult,
 } from "./types";
 
 export const api = {
@@ -32,6 +35,8 @@ export const api = {
   listAccounts: () => invoke<AccountInfo[]>("list_accounts"),
   switchAccount: (id: number) => invoke<void>("switch_account", { id }),
   deleteAccount: (id: number) => invoke<void>("delete_account", { id }),
+  updateAccount: (input: UpdateAccountInput) =>
+    invoke<AccountInfo>("update_account", { input }),
   listThreads: (folder: string) => invoke<ThreadSummary[]>("list_threads", { folder }),
   getThread: (id: number) => invoke<ThreadDetail>("get_thread", { id }),
   getAttachment: (threadId: number, messageIndex: number, attachmentIndex: number) =>
@@ -81,6 +86,9 @@ export const api = {
   deleteDraft: (id: number) => invoke<void>("delete_draft", { id }),
   syncAccount: (accountId?: number | null) =>
     invoke<SyncResult>("sync_account", { accountId: accountId ?? null }),
+  loadOlderInbox: () => invoke<LoadOlderResult>("load_older_inbox"),
+  backupData: () => invoke<BackupResult | null>("backup_data"),
+  openDataDir: () => invoke<string>("open_data_dir"),
   translationStatus: () => invoke<TranslationStatus>("translation_status"),
   downloadTranslationModel: () =>
     invoke<TranslationStatus>("download_translation_model"),

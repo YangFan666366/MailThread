@@ -11,7 +11,7 @@
 └───────────────────────────┬─────────────────────────────────┘
                             │ Tauri IPC（invoke 命令，camelCase）
 ┌───────────────────────────┴─────────────────────────────────┐
-│ src-tauri/  命令层（33 个命令） + 窗口/外链/日志               │
+│ src-tauri/  命令层（42 个命令） + 窗口/托盘/外链/日志/实时同步  │
 └───┬────────┬────────┬─────────┬──────────┬─────────┬────────┘
     │        │        │         │          │         │
  mime-core threading quoting html-sanitize storage  mail-send / oauth2
@@ -30,13 +30,13 @@
 | `threading` | 对话归并引擎：基于 `References`/`In-Reply-To`/Message-ID、规范化主题（Re/Fwd/回复/转发等）、参与者与时间窗口归并邮件；支持合并转发拆分 | 15（含 100 段语料） |
 | `quoting` | 引用剥离：识别硬分隔条、折行引导语、Outlook 头块、签名、移动端签名与中英文免责声明，输出 `new_content` / `quoted_content` | 13（含 61 例语料） |
 | `html-sanitize` | 邮件 HTML 安全清洗、CSS 声明级过滤、`<style>` 规则保守过滤、CSP 文档、HTML→纯文本 | 15 |
-| `storage` | SQLite（bundled）持久化、FTS5 trigram 全文索引、账号/凭据（DPAPI）、消息/线程/文件夹、设置、草稿与附件文件存储、同步水位 | 19 |
+| `storage` | SQLite（bundled）持久化、FTS5 trigram 全文索引、账号/凭据（DPAPI）、消息/线程/文件夹、设置、草稿与附件文件存储、同步水位、outbox 回写队列、结构化搜索、备份 | 24 |
 | `mail-send` | 构建回复/回复全部/转发 MIME（含原邮件引用与附件）、SMTP 发送（明文/TLS、PLAIN/LOGIN/XOAUTH2） | 13 |
 | `oauth2` | OAuth2 授权码 + PKCE S256、本地回环回调、token 交换与刷新（Gmail/Outlook 可配置端点） | 5 |
 | `translate` | 本地离线英译中：ONNX Runtime C API shim（运行时 LoadLibrary `onnxruntime.dll`）+ OPUS-MT 量化 ONNX（encoder/decoder/decoder_with_past）+ `tokenizers`；模型下载与 SHA-256 校验、语言检测、段落切分、译文缓存键 | 6 (+1 ignored) |
-| `src-tauri` | Tauri 2 窗口、33 个命令、IMAP 拉取与增量同步、外链校验、日志轮转 | 20 |
+| `src-tauri` | Tauri 2 窗口/托盘、42 个命令、IMAP 增量/IDLE/回写/加载更早、外链校验、日志轮转、备份 | 25 |
 
-合计 112 项 Rust 测试通过（另有 1 项需要本机模型/运行时的 `#[ignore]` 测试）。
+合计 122 项 Rust 测试通过（另有 1 项需要本机模型/运行时的 `#[ignore]` 测试）。
 
 ## 3. 数据模型（SQLite）
 
@@ -44,7 +44,7 @@
 
 | 表 | 关键字段 | 说明 |
 |---|---|---|
-| `account` | email, display_name, provider, imap_*, smtp_*, auth_kind, oauth_* | 账号配置（不含明文凭据） |
+| `account` | email, display_name, provider, imap_*, smtp_*, auth_kind, oauth_*, signature | 账号配置（不含明文凭据）；账号级签名 |
 | `secret` | account_id, blob | DPAPI 加密后的密码/授权码/OAuth2 令牌 |
 | `message` | msg_key, folder, uid, message_id, in_reply_to_json, references_json, subject, from/to/cc/bcc_json, reply_to_json, date_timestamp, body_text, body_html, is_read, is_starred, thread_id | `UNIQUE(account_id, msg_key)`；重复同步保留本地已读/星标/文件夹状态 |
 | `message_fts` | subject, body, sender, recipients | FTS5 虚拟表（`tokenize='trigram'`，rowid = message.id） |
@@ -54,6 +54,7 @@
 | `setting` | key, value | 外观、远程图片策略与白名单、同步间隔、签名等 |
 | `draft` / `draft_attachment` | … | 草稿与草稿附件元数据（附件字节存文件，`ON DELETE CASCADE`） |
 | `translation_cache` | message_id, target_lang, model_id, source_hash, translated_text, created_at | 本地离线译文缓存；复合主键 `(message_id, target_lang, model_id)`；消息/账号删除时清理 |
+| `outbox` | account_id, message_id, op(seen/starred/archive/trash), value, attempts, last_error | IMAP 回写队列；同消息同操作合并；消息/账号删除级联清理 |
 
 旧版数据库打开时会自动补齐新增列/表（`ensure_migrations`）、回填 FTS 索引，并把旧草稿内嵌 base64 附件迁移为文件存储。
 
@@ -113,8 +114,58 @@
 
 ## 7. 已知边界
 
-- 本地已读/星标/归档/删除不回写 IMAP，也不同步已有邮件的服务器标志变化。
-- 仅同步收件箱；不支持加载更早分页、Sent/自定义文件夹同步。
-- `cid:` 内嵌图片暂显示占位；`data:image/svg+xml` 明确拒绝；CSS 变量/动画/外链字体不保留。
+- 双向回写只覆盖收件箱：归档/删除要求服务器存在 `\Archive` / `\Trash` 特殊文件夹（或常见同名文件夹），缺失时该 outbox 项记录失败并留待重试；已归档/垃圾箱邮件暂不继续回写标志，也不支持撤销/还原。
+- 只同步收件箱（增量 + 每次 30 封的「加载更早」）；Sent/Trash/Archive/自定义文件夹不从服务器同步。
+- 实时同步依赖 IMAP IDLE（45 秒超时用于检查账号切换/断线重连）；无 IDLE 的服务器退化为 60 秒轮询。新邮件提示为应用内 toast，无系统级通知；关闭窗口直接退出（托盘随进程）。
+- 账号编辑不改变认证方式；OAuth2 过期仍需删除重加授权。
+- `cid:` 仅解析位图（png/jpeg/gif/webp/bmp，≤10MB），SVG 与缺失 Content-ID 仍显示占位；`data:image/svg+xml` 明确拒绝；CSS 变量/动画/外链字体不保留。
 - 自研清洗器不是完整 HTML5 解析器，建议第三方审计与 fuzz。
-- 暂无自动更新与代码签名。
+- 界面仅简体中文；暂无自动更新、代码签名与 macOS/Linux 构建。
+
+---
+
+## 8. v0.3.0：实时同步、双向回写与日常体验
+
+### 8.1 实时收信（IMAP IDLE）与托盘
+
+- `start_realtime_watcher` 在 `setup` 中启动后台线程 `realtime_watcher_loop`：每 5 秒读取当前激活账号；账号切换、账号配置指纹变化（`account_fingerprint`，每 45 秒检查一次）或断线（30 秒退避后重试）时重建连接。
+- `watch_connect` + `realtime_idle_loop`：`SELECT INBOX` → 检查 `CAPABILITY` 是否含 `IDLE`；有则循环 `session.idle()` + `wait_with_timeout(45s)`（超时用于检查账号切换并重新进入 IDLE），`MailboxChanged` 时调用 `perform_sync_blocking`；无 IDLE 时关闭连接改为每 60 秒轮询同步。
+- `perform_sync_blocking` 是手动同步、IDLE、托盘「立即同步」共用的阻塞入口：先回写 outbox，再执行原有基线/增量网络同步，落库后若新增/删除/重置则 `app.emit("mail-synced", MailSyncedEvent)`；前端 `listen("mail-synced")` 刷新列表、更新账号统计并弹 toast。
+- 托盘（`TrayIconBuilder`，`tray-icon` feature；图标使用预解码 32×32 RGBA `icons/tray-32.rgba`，避免引入 `image-png` 依赖）：菜单「打开主窗口 / 立即同步 / 退出」，左键单击恢复并聚焦主窗口。
+
+### 8.2 双向状态同步（outbox）
+
+- 表 `outbox(id, account_id, message_id, op, value, created_at, attempts, last_error, UNIQUE(message_id, op))`，`op ∈ {seen, starred, archive, trash}`。
+- 本地操作（`get_thread` / `get_message` / `toggle_*` / `set_*` / `archive_thread` / `trash_*`）修改 SQLite 后调用 `enqueue_thread_op` / `enqueue_message_op`（仅 `folder = INBOX AND uid IS NOT NULL`），随后 `kick_outbox_flush` 在后台线程回写；`get_thread` 打开即已读、`archive/trash` 在改 folder **之前**入队移动操作（回写逻辑对 archive/trash 不按当前 folder 跳过）。
+- `flush_outbox_imap`：打开连接 → `SELECT INBOX` → `CAPABILITY`（判断 `MOVE`/`UIDPLUS`）→ `LIST "*"` 识别特殊文件夹（special-use 属性和常见名称：Trash/Archive/已删除/垃圾箱/归档/All Mail 等）；`seen`/`starred` 用 `UID STORE ±FLAGS.SILENT (\Seen|\Flagged)`；`archive`/`trash` 优先 `UID MOVE`，否则 `UID COPY + UID STORE +FLAGS.SILENT (\Deleted) + UID EXPUNGE/EXPUNGE`。逐条返回结果：成功 `outbox_done`，失败 `outbox_fail`（累加 attempts 与错误，后续同步重试）。
+- 入站标志：增量同步在 `incremental_sync` 额外对本地/新 UID 执行 `UID FETCH <set> (UID FLAGS)` 得 `server_flags: HashMap<uid,(seen,flagged)>`；`apply_folder_sync` 落库后遍历本地 UID，只要没有对应的 pending outbox 操作就回填 `is_read` / `is_starred`（并维护线程星标聚合）。`BODY.PEEK[]` 继续保证读取不误标服务器已读。
+
+### 8.3 加载更早邮件
+
+- 以收件箱最旧一封的 `date_timestamp` 为边界：`UID SEARCH BEFORE dd-Mon-yyyy` 取严格更早日期的候选，按 `Date` 倒序取最近 30；不足 30 再 `UID SEARCH ON` 同日候选并用 `BODY.PEEK[HEADER]` 过滤出时间戳更早的邮件补齐。`upsert_fetched` 入库后重建对话，不修改 `folder_sync.last_uid` 水位。返回 `{fetched, added, hasMore, message}`。
+
+### 8.4 `cid:` 内嵌图片
+
+- `build_cid_map`：遍历附件元数据，按 `content_id`（去尖括号/trim/小写）读取附件文件，构造 `data:image/(png|jpeg|gif|webp|bmp);base64,...`（仅位图且 ≤10MB；`image/jpg` 归一为 `image/jpeg`，SVG 等拒绝）。
+- `html-sanitize::resolve_cid_sources`：仅在标签内 `src` 属性值以 `cid:` 开头时替换为映射中的 data URL（支持双引号/单引号/无引号，大小写不敏感；文本节点不改写）；之后仍走原有清洗与 CSP（`img-src data:` 允许）。缺失/被拒绝的 cid 维持可见占位。前端附件列表过滤掉已渲染的内嵌图片（`isInline && contentId && image/*`）。
+
+### 8.5 账号编辑、账号签名与撤销发送
+
+- `update_account` 命令：校验邮箱/主机/端口/签名长度（≤2000），`Store::update_account_profile` 更新 `email/display_name/provider/signature/imap_*/smtp_*`；`password` 非空时仅替换 secret 的 password 字段（DPAPI 重新加密），留空不改。表 `account` 新增 `signature` 列（旧库 `ALTER TABLE` 迁移）。`AccountInfo.signature` 返回前端；撰写弹窗按 `activeAccount.signature.trim() || settings.signature` 带入。
+- 编写界面：`AccountEditModal`（由设置 → 账号管理「编辑」打开）。
+- 撤销发送：`ComposeModal` 新增 `pendingSend` 5 秒倒计时；发送按钮先校验收件人/账号再进入倒计时，条形提示提供「撤销发送」（返回编辑、保留草稿）与「立即发送」（跳过等待）；倒计时期间表单禁用、自动保存暂停。修复：将 `if (!open) return null` 移至所有 Hook 之后，避免 React #310 Hook 顺序错误。
+
+### 8.6 批量整理、快捷键、高级搜索、安全提示与备份
+
+- 批量整理：对话视图（收件箱）每条对话前复选框 + 全选；选中后显示 `.bulk-bar`（已读/未读/归档/删除/取消），循环调用既有命令（每个命令各自入队 outbox）。
+- 快捷键（`App.tsx` window keydown，输入框/弹窗内不触发）：`j/k` 切换并打开对话或邮件、`r` 回复当前（对话视图回复最新一封）、`s` 星标、`a` 归档、`u` 标未读、`/` 聚焦搜索。
+- 高级搜索：`parse_search_query`（支持双引号短语）→ `SearchFilter`；`Store::search_filtered` 动态 SQL 组合 `from:`（发件人 JSON 子串）、`subject:`、`has:attachment`（EXISTS 附件表）、`is:unread/is:read`、`is:starred`、`before:/after:`（UTC 日期转 Unix 秒）；自由文本 ≥3 字符走 FTS5 子查询，更短走 LIKE 回退；纯自由文本仍走原 `Store::search` 以保留 bm25 排序。
+- 安全提示：前端 `senderWarning()` 检查显示名中的邮箱地址与真实 From 地址是否一致，不一致时在气泡/阅读区显示 `.sender-warn`。
+- 错误边界：`main.tsx` 的 `ErrorBoundary` 捕获渲染异常，显示错误信息、提示与「重新加载界面」按钮，并通过 `log_line` 写入日志。
+- 数据备份：`Store::backup_to(dest)` 用 `VACUUM INTO` 生成一致性 `mail.db` 快照并递归复制 `attachments/` 与 `draft-attachments/` 到 `MailThread-backup-<ts>/`（不含 `models/` 与日志）；`backup_data` 命令经 rfd 选择目录，`open_data_dir` 用系统资源管理器打开数据目录。
+
+### 8.7 测试与实测
+
+- 单测：storage 24（新增 outbox/账号签名/标志聚合/结构化搜索/备份）；html-sanitize 16（`resolve_cid_sources`）；mail-desktop 25（新增 `cid` 数据映射、outbox 写回 mock、服务器标志回填、搜索解析/执行等）；全工作区 **122** 通过（1 ignored）。
+- E2E（debug 与 release）：`E:/rust-target/v03_e2e.py`（mock IMAP 多线程 + mock SMTP + CDP）验证 IDLE 实时收信与 toast、星标/已读/归档/垃圾箱回写（mock 日志出现 `STORE ... \Flagged`、`STORE ... \Seen`、`MOVE ... Archive/Trash`，outbox 清空）、账号编辑与账号签名带入、撤销发送/立即发送（smtp 收到 .eml）、批量选择、`j` 快捷键、高级搜索；`E:/rust-target/v03_e2e2.py` 验证基线 30→加载更早 36 封→无更多提示、`cid:` 内嵌图（`html_blocked` 与 iframe `srcdoc` 含 `data:image/png`）、仿冒显示名提示、搜索 UI 2 条命中、设置中编辑账号 UI 保存。
+- mock IMAP 服务器（`tools/mock-imap-server.py`）改为线程化共享状态，支持 `LIST` 特殊文件夹、`UID STORE`、`UID COPY/MOVE`、`EXPUNGE`、`UID SEARCH BEFORE/ON`、`IDLE` 变更推送。

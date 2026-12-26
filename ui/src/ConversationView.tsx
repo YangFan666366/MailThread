@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { MessageView, ThreadDetail } from "./types";
 import { AttachmentCard } from "./AttachmentCard";
-import { fmtFullTime, hashColor, initialOf, prettyNameOf, senderInAllowlist } from "./util";
+import { fmtFullTime, hashColor, initialOf, prettyNameOf, senderInAllowlist, senderWarning } from "./util";
 import { useMessageTranslation } from "./useTranslation";
 import { TranslationPanel } from "./TranslationPanel";
 
@@ -67,6 +67,11 @@ function MessageBubble({
   const folderTag = FOLDER_LABEL[msg.folder];
   const showHtml = hasHtml && htmlMode;
   const showOriginal = !tr.info || tr.mode !== "translation";
+  const spoofWarn = msg.isMe ? null : senderWarning(msg.fromName, msg.fromAddress);
+  // 内嵌图片（cid）已直接渲染在正文中，不再重复列为附件
+  const visibleAtts = msg.attachments.filter(
+    (a) => !(a.isInline && a.contentId && a.contentType.toLowerCase().startsWith("image/"))
+  );
   const frameDoc = loadRemote ? msg.htmlRemote ?? msg.htmlBlocked : msg.htmlBlocked;
 
   return (
@@ -82,6 +87,7 @@ function MessageBubble({
           {folderTag && <span className="folder-tag">{folderTag}</span>}
           <span className="msg-time">{fmtFullTime(msg.dateTimestamp, msg.date)}</span>
         </div>
+        {spoofWarn && <div className="sender-warn">⚠ {spoofWarn}</div>}
         <div
           className={`bubble ${showHtml && showOriginal ? "html-bubble" : ""} ${
             tr.info ? "has-translation" : ""
@@ -157,9 +163,9 @@ function MessageBubble({
               {msg.bodyNew || (hasHtml ? "（本次无新增正文，可点「图文显示」查看完整邮件）" : "（本次无新增正文）")}
             </div>
           ))}
-          {msg.attachments.length > 0 && (
+          {visibleAtts.length > 0 && (
             <div className="att-list">
-              {msg.attachments.map((a) => (
+              {visibleAtts.map((a) => (
                 <AttachmentCard key={a.index} threadId={threadId} messageIndex={msg.index} att={a} />
               ))}
             </div>

@@ -58,6 +58,10 @@ export function ComposeModal({
   const [attachments, setAttachments] = useState<AttachmentDraft[]>([]);
   const [showQuote, setShowQuote] = useState(false);
   const [sending, setSending] = useState(false);
+  /** 发送倒计时（秒）：>0 时处于「撤销发送」窗口，归零后真正发送；null 表示未进入倒计时 */
+  const [pendingSend, setPendingSend] = useState<number | null>(null);
+  const sendingRef = useRef(false);
+  const composerBusy = sending || pendingSend !== null;
   const [saving, setSaving] = useState(false);
   const [savedNote, setSavedNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -69,6 +73,8 @@ export function ComposeModal({
     if (!open) return;
     setError(null);
     setSending(false);
+    sendingRef.current = false;
+    setPendingSend(null);
     setSaving(false);
     setSavedNote(null);
     setShowQuote(false);
@@ -131,7 +137,7 @@ export function ComposeModal({
 
   // 草稿自动保存：内容相对打开时发生变化后，停止输入 2 秒静默保存
   useEffect(() => {
-    if (!open || sending || saving || !account) return;
+    if (!open || composerBusy || saving || !account) return;
     const snap = JSON.stringify({
       to,
       cc,
@@ -171,7 +177,6 @@ export function ComposeModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, to, cc, bcc, subject, body, attachments, sending, saving, account?.id, kind]);
 
-  if (!open) return null;
 
   const addFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -191,7 +196,7 @@ export function ComposeModal({
   };
 
   const saveDraft = async () => {
-    if (saving || sending) return;
+    if (saving || composerBusy) return;
     if (!account) {
       setError("当前没有激活的账号");
       return;
@@ -225,7 +230,7 @@ export function ComposeModal({
   };
 
   const discardDraft = async () => {
-    if (sending || saving) return;
+    if (composerBusy || saving) return;
     if (draftId != null) {
       if (!window.confirm("删除此草稿？")) return;
       try {
@@ -239,8 +244,8 @@ export function ComposeModal({
     onClose();
   };
 
-  const send = async () => {
-    if (sending) return;
+  const performSend = async () => {
+    if (sendingRef.current) return;
     setError(null);
     setSavedNote(null);
     const toList = splitAddrs(to);
@@ -254,6 +259,7 @@ export function ComposeModal({
       setError("当前没有激活的账号");
       return;
     }
+    sendingRef.current = true;
     setSending(true);
     try {
       const res = await api.sendMessage({
@@ -276,15 +282,49 @@ export function ComposeModal({
     } catch (e) {
       setError(String(e));
     } finally {
+      sendingRef.current = false;
       setSending(false);
     }
   };
+
+  // 撤销发送倒计时：5 秒内可点「撤销发送」返回编辑，或「立即发送」跳过等待
+  useEffect(() => {
+    if (!open || pendingSend === null) return;
+    if (pendingSend <= 0) {
+      setPendingSend(null);
+      void performSend();
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setPendingSend((v) => (v === null ? null : v - 1));
+    }, 1000);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingSend, open]);
+
+  const requestSend = () => {
+    if (sending || pendingSend !== null) return;
+    setError(null);
+    setSavedNote(null);
+    if (splitAddrs(to).length === 0) {
+      setError("请至少填写一个收件人");
+      return;
+    }
+    if (!account) {
+      setError("当前没有激活的账号");
+      return;
+    }
+    setPendingSend(5);
+  };
+
+
+  if (!open) return null;
 
   return (
     <div
       className="modal-mask"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget && !sending) onClose();
+        if (e.target === e.currentTarget && !composerBusy) onClose();
       }}
     >
       <div className="modal wide">
@@ -293,11 +333,43 @@ export function ComposeModal({
             {KIND_TITLE[kind] ?? "写邮件"}
             {draftId != null && <span className="draft-pill">草稿</span>}
           </h3>
-          <button className="icon-btn" onClick={onClose} disabled={sending} title="关闭">
+          <button className="icon-btn" onClick={onClose} disabled={composerBusy} title="关闭">
             ✕
           </button>
         </div>
         <div className="modal-body">
+          {pendingSend !== null && (
+            <div className="send-undo-bar" role="status" aria-live="polite">
+              <span className="send-undo-text">
+                {pendingSend > 0
+                  ? `邮件将在 ${pendingSend} 秒后发送…`
+                  : "正在发送…"}
+              </span>
+              <div className="send-undo-actions">
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => {
+                    setPendingSend(null);
+                    setSavedNote("已撤销发送，可继续编辑。");
+                  }}
+                >
+                  撤销发送
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  onClick={() => {
+                    setPendingSend(null);
+                    sendingRef.current = false;
+                    void performSend();
+                  }}
+                >
+                  立即发送
+                </button>
+              </div>
+            </div>
+          )}
           <div className="compose-from">
             发件人：
             <strong>
@@ -319,7 +391,7 @@ export function ComposeModal({
               value={to}
               onChange={(e) => setTo(e.target.value)}
               placeholder="bob@example.com, Carol <carol@mail.org>"
-              disabled={sending}
+              disabled={composerBusy}
             />
           </label>
 
@@ -329,7 +401,7 @@ export function ComposeModal({
               value={cc}
               onChange={(e) => setCc(e.target.value)}
               placeholder="cc@example.com"
-              disabled={sending}
+              disabled={composerBusy}
             />
           </label>
 
@@ -340,7 +412,7 @@ export function ComposeModal({
                 value={bcc}
                 onChange={(e) => setBcc(e.target.value)}
                 placeholder="bcc@example.com"
-                disabled={sending}
+                disabled={composerBusy}
               />
             </label>
           ) : (
@@ -355,7 +427,7 @@ export function ComposeModal({
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
               placeholder="主题"
-              disabled={sending}
+              disabled={composerBusy}
             />
           </label>
 
@@ -367,7 +439,7 @@ export function ComposeModal({
               value={body}
               onChange={(e) => setBody(e.target.value)}
               placeholder="写点什么…"
-              disabled={sending}
+              disabled={composerBusy}
               autoFocus
             />
           </label>
@@ -398,7 +470,7 @@ export function ComposeModal({
                 type="button"
                 className="btn btn-sm"
                 onClick={() => fileRef.current?.click()}
-                disabled={sending}
+                disabled={composerBusy}
               >
                 ＋ 添加文件
               </button>
@@ -421,7 +493,7 @@ export function ComposeModal({
                       className="chip-x"
                       title="移除附件"
                       onClick={() => setAttachments((prev) => prev.filter((_, j) => j !== i))}
-                      disabled={sending}
+                      disabled={composerBusy}
                     >
                       ✕
                     </button>
@@ -442,7 +514,7 @@ export function ComposeModal({
                 type="button"
                 className="btn btn-sm"
                 onClick={saveDraft}
-                disabled={sending || saving}
+                disabled={composerBusy || saving}
                 title="保存到本地草稿箱，稍后可继续撰写"
               >
                 {saving ? "保存中…" : "保存草稿"}
@@ -452,7 +524,7 @@ export function ComposeModal({
                   type="button"
                   className="btn btn-sm btn-danger"
                   onClick={discardDraft}
-                  disabled={sending || saving}
+                  disabled={composerBusy || saving}
                   title="删除此草稿"
                 >
                   删除草稿
@@ -460,11 +532,11 @@ export function ComposeModal({
               )}
             </div>
             <div className="compose-foot-right">
-              <button className="btn" onClick={onClose} disabled={sending}>
+              <button className="btn" onClick={onClose} disabled={composerBusy}>
                 取消
               </button>
-              <button className="btn btn-primary" onClick={send} disabled={sending}>
-                {sending ? "发送中…" : "发送"}
+              <button className="btn btn-primary" onClick={requestSend} disabled={composerBusy}>
+                {sending ? "发送中…" : pendingSend !== null ? "等待发送…" : "发送"}
               </button>
             </div>
           </div>

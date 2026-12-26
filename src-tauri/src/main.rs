@@ -28,7 +28,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
-use tauri::{Manager, State};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use html_sanitize as sanitize;
 use mime_core as mime;
@@ -131,6 +133,8 @@ struct AccountInfo {
     has_secret: bool,
     message_count: usize,
     thread_count: usize,
+    /// 账号级签名（留空则使用全局设置中的签名）
+    signature: String,
 }
 
 #[derive(Serialize)]
@@ -468,7 +472,7 @@ struct DraftSummary {
     updated_at: i64,
 }
 
-#[derive(Serialize, Debug)]
+#[derive(Serialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 struct SyncResult {
     /// 本次从服务器拉取入库的邮件数（新增 + 更新）
@@ -600,23 +604,80 @@ fn fmt_addr(a: &mime::EmailAddress) -> String {
 /// 将 HTML 正文清洗为两个可直接放进沙箱 iframe 的文档：
 /// (`blocked` 远程图片阻止、`remote` 允许远程图片)。无 HTML 时返回 `(None, None)`。
 fn html_documents(html: Option<&str>) -> (Option<String>, Option<String>) {
+    html_documents_with_cid(html, &HashMap::new())
+}
+
+/// 同 [`html_documents`]，并把 `cid:` 内嵌图片引用替换为附件对应的 `data:` 地址。
+fn html_documents_with_cid(
+    html: Option<&str>,
+    cid_map: &HashMap<String, String>,
+) -> (Option<String>, Option<String>) {
     match html.filter(|h| !h.trim().is_empty()) {
-        Some(h) => (
-            Some(sanitize::sanitize_document(
-                h,
-                &SanitizeOptions {
-                    allow_remote_images: false,
-                },
-            )),
-            Some(sanitize::sanitize_document(
-                h,
-                &SanitizeOptions {
-                    allow_remote_images: true,
-                },
-            )),
-        ),
+        Some(h) => {
+            let resolved = sanitize::resolve_cid_sources(h, cid_map);
+            (
+                Some(sanitize::sanitize_document(
+                    &resolved,
+                    &SanitizeOptions {
+                        allow_remote_images: false,
+                    },
+                )),
+                Some(sanitize::sanitize_document(
+                    &resolved,
+                    &SanitizeOptions {
+                        allow_remote_images: true,
+                    },
+                )),
+            )
+        }
         None => (None, None),
     }
+}
+
+/// 规范化 Content-ID：去尖括号、trim、小写。
+fn normalize_cid(cid: &str) -> String {
+    cid.trim()
+        .trim_start_matches('<')
+        .trim_end_matches('>')
+        .trim()
+        .to_ascii_lowercase()
+}
+
+/// 为一条消息的内嵌附件构造 `cid → data:image/...;base64,...` 映射（仅安全位图类型，≤10MB）。
+fn build_cid_map(store: &Store, attachments: &[storage::StoredAttachment]) -> HashMap<String, String> {
+    let mut map = HashMap::new();
+    for a in attachments {
+        let Some(cid) = a.content_id.as_deref().map(normalize_cid).filter(|c| !c.is_empty()) else {
+            continue;
+        };
+        let ct = a
+            .content_type
+            .split(';')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase();
+        let ct = if ct == "image/jpg" { "image/jpeg".to_string() } else { ct };
+        if !matches!(
+            ct.as_str(),
+            "image/png" | "image/jpeg" | "image/gif" | "image/webp" | "image/bmp"
+        ) {
+            continue;
+        }
+        if a.size > 10 * 1024 * 1024 {
+            continue;
+        }
+        if let Ok(bytes) = store.attachment_bytes(a.id) {
+            map.insert(
+                cid,
+                format!(
+                    "data:{ct};base64,{}",
+                    base64::engine::general_purpose::STANDARD.encode(bytes)
+                ),
+            );
+        }
+    }
+    map
 }
 
 /// 用于展示/摘要/引用的纯文本正文：优先 `text/plain`，否则从 HTML 提取文本。
@@ -793,6 +854,7 @@ fn account_info(st: &AppState, row: &AccountRow) -> Result<AccountInfo, String> 
         has_secret,
         message_count,
         thread_count,
+        signature: row.signature.clone(),
     })
 }
 
@@ -865,7 +927,9 @@ fn thread_detail(st: &AppState, tid: i64) -> Result<ThreadDetail, String> {
         let m = &sm.msg;
         let raw_text = plain_body(m);
         let stripped = quoting::strip_quotes(&raw_text);
-        let (html_blocked, html_remote) = html_documents(m.body_html.as_deref());
+        let cid_map = build_cid_map(&st.store, &sm.attachments);
+        let (html_blocked, html_remote) =
+            html_documents_with_cid(m.body_html.as_deref(), &cid_map);
         let from = m.from.first().cloned().unwrap_or(mime::EmailAddress {
             name: None,
             address: String::new(),
@@ -1025,6 +1089,141 @@ fn login_session<T: Read + Write>(
     }
 }
 
+/// 统一用于新建 IMAP 连接的 boxed 流（TLS 与明文都可装进同一类型）。
+trait ImapStream: Read + Write {}
+impl<T: Read + Write> ImapStream for T {}
+
+/// 拥有所有权的 IMAP 凭据。
+#[derive(Clone)]
+enum ImapCred {
+    Password { user: String, pass: String },
+    XOAuth2 { user: String, token: String },
+}
+
+impl ImapCred {
+    fn auth(&self) -> ImapAuth<'_> {
+        match self {
+            ImapCred::Password { user, pass } => ImapAuth::Password { user, pass },
+            ImapCred::XOAuth2 { user, token } => ImapAuth::XOAuth2 { user, token },
+        }
+    }
+}
+
+/// 准备 IMAP 登录凭据；OAuth2 临近过期时自动刷新并返回需要写回的新 secret。
+fn prepare_imap_cred(
+    acc: &AccountRow,
+    secret: Option<Secret>,
+) -> Result<(ImapCred, Option<Secret>), String> {
+    let mut secret_mut = secret;
+    if acc.auth_kind == "oauth2" {
+        let need_refresh = match &secret_mut {
+            Some(s) => {
+                s.access_token.as_deref().unwrap_or("").is_empty()
+                    || s.access_token_expires_at
+                        .map(|e| e <= now_unix() + 60)
+                        .unwrap_or(true)
+            }
+            None => true,
+        };
+        if need_refresh {
+            let fresh = refresh_secret_for(acc, secret_mut.clone())?;
+            secret_mut = Some(fresh);
+        }
+        let t = secret_mut
+            .as_ref()
+            .and_then(|s| s.access_token.clone())
+            .filter(|t| !t.is_empty())
+            .ok_or_else(|| "OAuth2 账号缺少 access_token，请重新授权".to_string())?;
+        let fresh = secret_mut.clone();
+        return Ok((
+            ImapCred::XOAuth2 {
+                user: acc.email.clone(),
+                token: t,
+            },
+            if acc.auth_kind == "oauth2" { fresh } else { None },
+        ));
+    }
+    let p = secret_mut
+        .as_ref()
+        .and_then(|s| s.password.clone())
+        .filter(|p| !p.is_empty())
+        .ok_or_else(|| "账号缺少密码/授权码".to_string())?;
+    Ok((
+        ImapCred::Password {
+            user: acc.email.clone(),
+            pass: p,
+        },
+        None,
+    ))
+}
+
+/// 打开一个新的 IMAP 会话（TLS 或明文），完成后由调用方 `logout`。
+fn open_imap_session(
+    host: &str,
+    port: u16,
+    use_tls: bool,
+    cred: &ImapCred,
+) -> Result<imap::Session<Box<dyn ImapStream>>, String> {
+    if use_tls {
+        let tls = native_tls::TlsConnector::builder()
+            .build()
+            .map_err(|e| format!("初始化 TLS 失败: {e}"))?;
+        let tcp = TcpStream::connect((host, port))
+            .map_err(|e| format!("连接 {host}:{port} 失败: {e}"))?;
+        let stream = tls
+            .connect(host, tcp)
+            .map_err(|e| format!("TLS 握手失败: {e}"))?;
+        let mut client = imap::Client::new(Box::new(stream) as Box<dyn ImapStream>);
+        client
+            .read_greeting()
+            .map_err(|e| format!("读取服务器问候失败: {e}"))?;
+        login_session(client, cred.auth())
+    } else {
+        let stream = TcpStream::connect((host, port))
+            .map_err(|e| format!("连接 {host}:{port} 失败: {e}"))?;
+        let mut client = imap::Client::new(Box::new(stream) as Box<dyn ImapStream>);
+        client
+            .read_greeting()
+            .map_err(|e| format!("读取服务器问候失败: {e}"))?;
+        login_session(client, cred.auth())
+    }
+}
+
+fn caps_has(caps: &imap::types::Capabilities, name: &str) -> bool {
+    caps.has_str(name)
+}
+
+/// 批量读取给定 UID 的服务器标志 (`\Seen`, `\Flagged`)。
+fn fetch_flags_map<S: Read + Write>(
+    session: &mut imap::Session<S>,
+    uids: &[u32],
+) -> HashMap<u32, (bool, bool)> {
+    let mut map = HashMap::new();
+    let mut chunks: Vec<u32> = uids.to_vec();
+    chunks.sort_unstable();
+    chunks.dedup();
+    for chunk in chunks.chunks(500) {
+        let set = join_uids(chunk);
+        let Ok(fetched) = session.uid_fetch(set.as_str(), "(UID FLAGS)") else {
+            continue;
+        };
+        for f in fetched.iter() {
+            let Some(uid) = f.uid else { continue };
+            let mut seen = false;
+            let mut flagged = false;
+            for fl in f.flags() {
+                match fl {
+                    imap::types::Flag::Seen => seen = true,
+                    imap::types::Flag::Flagged => flagged = true,
+                    _ => {}
+                }
+            }
+            map.insert(uid, (seen, flagged));
+        }
+    }
+    map
+}
+
 /// 从 1970-01-01 起第 `days` 天对应的公历 (年, 月, 日)。
 fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let z = days + 719_468;
@@ -1045,6 +1244,15 @@ fn imap_date_days_ago(days_ago: u64) -> String {
         "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
     ];
     let secs = now_unix() - (days_ago as i64) * 86_400;
+    let (y, m, d) = civil_from_days(secs.div_euclid(86_400));
+    format!("{}-{}-{}", d, MONTHS[(m - 1) as usize], y)
+}
+
+/// 给定 Unix 秒对应的 IMAP 检索日期（UTC），格式如 `22-Dec-2026`。
+fn imap_date_from_ts(secs: i64) -> String {
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
     let (y, m, d) = civil_from_days(secs.div_euclid(86_400));
     format!("{}-{}-{}", d, MONTHS[(m - 1) as usize], y)
 }
@@ -1104,6 +1312,37 @@ struct InboxSyncOutcome {
     removed_ids: Vec<i64>,
     /// 取不到正文/解析失败而跳过的邮件数
     failed: usize,
+    /// 服务器上 UID → (`\Seen`, `\Flagged`)；增量同步时用于回填其他客户端的已读/星标变化
+    server_flags: HashMap<u32, (bool, bool)>,
+}
+
+/// 「加载更早邮件」的网络结果。
+#[derive(Debug, Default)]
+struct OlderOutcome {
+    mails: Vec<FetchedMail>,
+    failed: usize,
+    /// 是否还有更早的候选邮件（本次已取满 limit 时可能为 true，仅作提示）
+    has_more: bool,
+}
+
+/// 「加载更早邮件」命令返回。
+#[derive(Serialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+struct LoadOlderResult {
+    fetched: usize,
+    added: usize,
+    has_more: bool,
+    message: String,
+}
+
+/// 同步事件载荷（后端主动同步 → 前端刷新 + 提示）。
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+struct MailSyncedEvent {
+    account_id: i64,
+    added: usize,
+    removed: usize,
+    result: SyncResult,
 }
 
 /// 一次同步写入本地库后的统计。
@@ -1273,6 +1512,7 @@ fn baseline_sync<S: Read + Write>(
         mails,
         removed_ids: Vec::new(),
         failed,
+        server_flags: HashMap::new(),
     })
 }
 
@@ -1316,6 +1556,19 @@ fn incremental_sync<S: Read + Write>(
         .filter(|(_, uid)| !server_set.contains(uid))
         .map(|(id, _)| *id)
         .collect();
+    // 回填已有邮件与其他客户端的 \Seen / \Flagged 变化（新拉取的 UID 也一并查询，落库后统一套用）
+    let mut flag_uids: Vec<u32> = local_uids
+        .iter()
+        .map(|(_, u)| *u)
+        .chain(new_uids.iter().copied())
+        .collect();
+    flag_uids.sort_unstable();
+    flag_uids.dedup();
+    let server_flags = if flag_uids.is_empty() {
+        HashMap::new()
+    } else {
+        fetch_flags_map(session, &flag_uids)
+    };
     Ok(InboxSyncOutcome {
         uid_validity,
         last_uid,
@@ -1325,6 +1578,7 @@ fn incremental_sync<S: Read + Write>(
         mails,
         removed_ids,
         failed,
+        server_flags,
     })
 }
 
@@ -1421,6 +1675,7 @@ fn apply_folder_sync(
         mails,
         removed_ids,
         failed,
+        server_flags,
     } = outcome;
     let mut removed = 0usize;
     if reset {
@@ -1436,6 +1691,33 @@ fn apply_folder_sync(
     let report = store
         .upsert_fetched(account_id, folder, &items)
         .map_err(|e| e.to_string())?;
+    // 服务器标志回填：只更新没有本地待回写操作的字段，避免覆盖刚点下的已读/星标
+    if !server_flags.is_empty() {
+        let pending = store.outbox_pending(account_id).map_err(|e| e.to_string())?;
+        let local = store
+            .folder_message_uids(account_id, folder)
+            .map_err(|e| e.to_string())?;
+        for (mid, uid) in local {
+            let Some((seen, flagged)) = server_flags.get(&uid).copied() else {
+                continue;
+            };
+            let read = if pending.contains(&(mid, "seen".to_string())) {
+                None
+            } else {
+                Some(seen)
+            };
+            let star = if pending.contains(&(mid, "starred".to_string())) {
+                None
+            } else {
+                Some(flagged)
+            };
+            if read.is_some() || star.is_some() {
+                store
+                    .update_message_flags(mid, read, star)
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+    }
     store
         .set_folder_sync(
             account_id,
@@ -1457,6 +1739,732 @@ fn apply_folder_sync(
         baseline,
         failed,
     })
+}
+
+// ---------------------------------------------------------------------------
+// IMAP 双向同步：回写队列（outbox）、加载更早邮件、实时监听（IDLE）
+// ---------------------------------------------------------------------------
+
+/// 把对话内的收件箱消息（有服务器 UID）加入回写队列。
+fn enqueue_thread_op(store: &Store, thread_id: i64, op: &str, value: &str) -> Result<usize, String> {
+    let Some(t) = store.thread(thread_id).map_err(|e| e.to_string())? else {
+        return Ok(0);
+    };
+    let msgs = store.thread_messages(thread_id).map_err(|e| e.to_string())?;
+    let mut n = 0usize;
+    for m in msgs {
+        if m.folder == FOLDER_INBOX && m.uid.is_some() {
+            store
+                .enqueue_outbox(t.account_id, m.id, op, value)
+                .map_err(|e| e.to_string())?;
+            n += 1;
+        }
+    }
+    Ok(n)
+}
+
+/// 把单条收件箱消息加入回写队列。
+fn enqueue_message_op(
+    store: &Store,
+    message_id: i64,
+    op: &str,
+    value: &str,
+) -> Result<usize, String> {
+    let Some(sm) = store.message(message_id).map_err(|e| e.to_string())? else {
+        return Ok(0);
+    };
+    if sm.folder != FOLDER_INBOX || sm.uid.is_none() {
+        return Ok(0);
+    }
+    let Some(account_id) = store.message_account(message_id).map_err(|e| e.to_string())? else {
+        return Ok(0);
+    };
+    store
+        .enqueue_outbox(account_id, message_id, op, value)
+        .map_err(|e| e.to_string())?;
+    Ok(1)
+}
+
+/// 服务器上的特殊文件夹（按 LIST 的 special-use 属性或常见名称识别）。
+#[derive(Debug, Default, Clone)]
+struct SpecialFolders {
+    archive: Option<String>,
+    trash: Option<String>,
+}
+
+fn detect_special_folders<S: Read + Write>(session: &mut imap::Session<S>) -> SpecialFolders {
+    let mut out = SpecialFolders::default();
+    let Ok(names) = session.list(None, Some("*")) else {
+        return out;
+    };
+    for n in names.iter() {
+        let name = n.name().to_string();
+        let lower = name.to_ascii_lowercase();
+        let leaf = lower.rsplit(['/', '.']).next().unwrap_or(&lower);
+        let mut is_trash = matches!(
+            leaf,
+            "trash" | "deleted" | "deleted messages" | "deleted items" | "已删除" | "垃圾箱" | "垃圾桶"
+        );
+        let mut is_archive = matches!(
+            leaf,
+            "archive" | "archives" | "all mail" | "归档" | "存档" | "所有邮件"
+        );
+        for a in n.attributes() {
+            if let imap::types::NameAttribute::Custom(c) = a {
+                let l = c.trim_start_matches('\\').to_ascii_lowercase();
+                if l == "trash" {
+                    is_trash = true;
+                } else if l == "archive" || l == "all" {
+                    is_archive = true;
+                }
+            }
+            if matches!(a, imap::types::NameAttribute::NoSelect) {
+                is_trash = false;
+                is_archive = false;
+            }
+        }
+        if is_trash && out.trash.is_none() {
+            out.trash = Some(name.clone());
+        }
+        if is_archive && out.archive.is_none() {
+            out.archive = Some(name.clone());
+        }
+    }
+    out
+}
+
+/// 按回写队列顺序在服务器执行操作；返回每个 outbox 行的结果。
+fn flush_outbox_imap(
+    host: &str,
+    port: u16,
+    use_tls: bool,
+    cred: &ImapCred,
+    ops: &[storage::OutboxItem],
+) -> Result<Vec<(i64, Result<(), String>)>, String> {
+    if ops.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut session = open_imap_session(host, port, use_tls, cred)?;
+    let res = (|| -> Result<Vec<(i64, Result<(), String>)>, String> {
+        session
+            .select("INBOX")
+            .map_err(|e| format!("SELECT INBOX 失败: {e}"))?;
+        let caps = session
+            .capabilities()
+            .map_err(|e| format!("读取服务器能力失败: {e}"))?;
+        let has_move = caps_has(&caps, "MOVE");
+        let has_uidplus = caps_has(&caps, "UIDPLUS");
+        let folders = detect_special_folders(&mut session);
+        let mut results: Vec<(i64, Result<(), String>)> = Vec::with_capacity(ops.len());
+        for op in ops {
+            // 没有 UID 的操作无法回写；标志类操作只对仍在收件箱的消息有效。
+            // 注意：archive/trash 操作入队后本地 folder 已立刻变为 Archive/Trash，
+            // 因此不能按当前 folder 跳过它们（它们表示「把 INBOX 里的该 UID 移走」）。
+            if op.uid.is_none() {
+                results.push((op.id, Ok(())));
+                continue;
+            }
+            if matches!(op.op.as_str(), "seen" | "starred") && op.folder != FOLDER_INBOX {
+                results.push((op.id, Ok(())));
+                continue;
+            }
+            let uid = op.uid.unwrap();
+            let set = uid.to_string();
+            let r: Result<(), String> = match op.op.as_str() {
+                "seen" => {
+                    let q = if op.value == "1" {
+                        "+FLAGS.SILENT (\\Seen)"
+                    } else {
+                        "-FLAGS.SILENT (\\Seen)"
+                    };
+                    session
+                        .uid_store(set.as_str(), q)
+                        .map(|_| ())
+                        .map_err(|e| format!("UID STORE \\Seen 失败: {e}"))
+                }
+                "starred" => {
+                    let q = if op.value == "1" {
+                        "+FLAGS.SILENT (\\Flagged)"
+                    } else {
+                        "-FLAGS.SILENT (\\Flagged)"
+                    };
+                    session
+                        .uid_store(set.as_str(), q)
+                        .map(|_| ())
+                        .map_err(|e| format!("UID STORE \\Flagged 失败: {e}"))
+                }
+                "archive" | "trash" => {
+                    let (target, label) = if op.op == "archive" {
+                        (folders.archive.clone(), "归档")
+                    } else {
+                        (folders.trash.clone(), "垃圾箱")
+                    };
+                    match target {
+                        None => Err(format!("服务器上找不到{label}文件夹，操作仅保存在本地")),
+                        Some(folder) => {
+                            let moved = if has_move {
+                                session
+                                    .uid_mv(set.as_str(), folder.as_str())
+                                    .map_err(|e| format!("UID MOVE 到「{folder}」失败: {e}"))
+                            } else {
+                                session
+                                    .uid_copy(set.as_str(), folder.as_str())
+                                    .map_err(|e| format!("UID COPY 到「{folder}」失败: {e}"))?;
+                                session
+                                    .uid_store(set.as_str(), "+FLAGS.SILENT (\\Deleted)")
+                                    .map_err(|e| format!("标记 \\Deleted 失败: {e}"))?;
+                                if has_uidplus {
+                                    session
+                                        .uid_expunge(set.as_str())
+                                        .map(|_| ())
+                                        .map_err(|e| format!("UID EXPUNGE 失败: {e}"))
+                                } else {
+                                    session
+                                        .expunge()
+                                        .map(|_| ())
+                                        .map_err(|e| format!("EXPUNGE 失败: {e}"))
+                                }
+                            };
+                            moved
+                        }
+                    }
+                }
+                other => Err(format!("未知的回写操作: {other}")),
+            };
+            results.push((op.id, r));
+        }
+        Ok(results)
+    })();
+    let _ = session.logout();
+    res
+}
+
+/// 回写某账号待同步的操作（网络部分在调用线程执行；调用方应处于 blocking 线程）。
+fn flush_outbox_for_account(app: &AppHandle, account_id: i64) -> Result<(usize, usize), String> {
+    let (account, secret, ops) = {
+        let state = app.state::<Mutex<AppState>>();
+        let st = state.lock().map_err(|_| "状态锁异常".to_string())?;
+        let Some(account) = st.store.account(account_id).map_err(|e| e.to_string())? else {
+            return Ok((0, 0));
+        };
+        let secret = st.store.get_secret(account_id).map_err(|e| e.to_string())?;
+        let ops = st.store.outbox_items(account_id).map_err(|e| e.to_string())?;
+        (account, secret, ops)
+    };
+    if ops.is_empty() || account.demo || account.imap_host.trim().is_empty() {
+        return Ok((0, 0));
+    }
+    let (cred, fresh) = prepare_imap_cred(&account, secret)?;
+    if let Some(sec) = fresh {
+        let state = app.state::<Mutex<AppState>>();
+        let st = state.lock().map_err(|_| "状态锁异常".to_string())?;
+        st.store.set_secret(account_id, &sec).map_err(|e| e.to_string())?;
+    }
+    let results = flush_outbox_imap(
+        &account.imap_host,
+        account.imap_port,
+        account.imap_tls,
+        &cred,
+        &ops,
+    )?;
+    let mut ok = 0usize;
+    let mut failed = 0usize;
+    let mut last_err: Option<String> = None;
+    {
+        let state = app.state::<Mutex<AppState>>();
+        let st = state.lock().map_err(|_| "状态锁异常".to_string())?;
+        for (id, r) in results {
+            match r {
+                Ok(()) => {
+                    st.store.outbox_done(id).map_err(|e| e.to_string())?;
+                    ok += 1;
+                }
+                Err(e) => {
+                    let _ = st.store.outbox_fail(id, &e);
+                    failed += 1;
+                    last_err = Some(e);
+                }
+            }
+        }
+    }
+    if failed > 0 {
+        log_line(
+            "WARN",
+            &format!(
+                "outbox({account_id}): 回写 {ok} 项成功，{failed} 项失败（下次重试）: {}",
+                last_err.unwrap_or_default()
+            ),
+        );
+    } else if ok > 0 {
+        log_line("INFO", &format!("outbox({account_id}): 已回写 {ok} 项操作"));
+    }
+    Ok((ok, failed))
+}
+
+/// 后台线程回写待同步操作（不阻塞命令返回）。
+fn kick_outbox_flush(app: AppHandle, account_id: i64) {
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Err(e) = flush_outbox_for_account(&app, account_id) {
+            log_line("WARN", &format!("outbox({account_id}): 回写连接失败: {e}"));
+        }
+    });
+}
+
+/// 读取一批 UID 的邮件头并按 Date 解析成时间戳（用于同日「加载更早」筛选）。
+fn fetch_header_dates<S: Read + Write>(
+    session: &mut imap::Session<S>,
+    uids: &[u32],
+) -> Result<Vec<(i64, u32)>, String> {
+    let mut out = Vec::new();
+    for chunk in uids.chunks(200) {
+        let set = join_uids(chunk);
+        let fetched = session
+            .uid_fetch(set.as_str(), "(UID BODY.PEEK[HEADER])")
+            .map_err(|e| format!("FETCH 邮件头失败: {e}"))?;
+        for f in fetched.iter() {
+            if let Some(uid) = f.uid {
+                let ts = f
+                    .header()
+                    .and_then(|raw| mime_core::parse(raw).ok())
+                    .and_then(|m| m.date_timestamp)
+                    .unwrap_or(0);
+                out.push((ts, uid));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// 从服务器拉取早于 `oldest_ts` 的 `limit` 封收件箱邮件（按 Date 倒序挑最近的旧邮件）。
+fn fetch_older_imap(
+    host: &str,
+    port: u16,
+    use_tls: bool,
+    cred: &ImapCred,
+    local_uids: &std::collections::HashSet<u32>,
+    oldest_ts: i64,
+    limit: usize,
+) -> Result<OlderOutcome, String> {
+    let limit = limit.max(1);
+    let mut session = open_imap_session(host, port, use_tls, cred)?;
+    let res = (|| -> Result<OlderOutcome, String> {
+        session
+            .select("INBOX")
+            .map_err(|e| format!("SELECT INBOX 失败: {e}"))?;
+        let day = imap_date_from_ts(oldest_ts);
+        let before = search_uids(&mut session, &format!("BEFORE {day}"))?;
+        let cand: Vec<u32> = before
+            .into_iter()
+            .filter(|u| !local_uids.contains(u))
+            .collect();
+        let total_before = cand.len();
+        let mut chosen = pick_latest_by_date(&mut session, &cand, limit)?;
+        let mut has_more = total_before > chosen.len();
+        // 同一天里更早的邮件（IMAP BEFORE/ON 只按日期粒度）
+        if chosen.len() < limit {
+            let on = search_uids(&mut session, &format!("ON {day}")).unwrap_or_default();
+            let day_uids: Vec<u32> = on
+                .into_iter()
+                .filter(|u| !local_uids.contains(u) && !chosen.contains(u))
+                .collect();
+            if !day_uids.is_empty() {
+                let mut dated = fetch_header_dates(&mut session, &day_uids)?;
+                dated.retain(|(ts, _)| *ts < oldest_ts);
+                dated.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+                let remain = limit - chosen.len();
+                if dated.len() > remain {
+                    has_more = true;
+                }
+                for (_, u) in dated.into_iter().take(remain) {
+                    chosen.push(u);
+                }
+            }
+        }
+        if chosen.is_empty() {
+            return Ok(OlderOutcome {
+                mails: Vec::new(),
+                failed: 0,
+                has_more: false,
+            });
+        }
+        let (mails, failed) = fetch_mails(&mut session, &chosen)?;
+        Ok(OlderOutcome {
+            mails,
+            failed,
+            has_more,
+        })
+    })();
+    let _ = session.logout();
+    res
+}
+
+/// 「加载更早邮件」：拉取比当前收件箱最旧一封更早的 30 封并入库（不改增量水位）。
+fn load_older_blocking(app: &AppHandle) -> Result<LoadOlderResult, String> {
+    let (account, secret, local_uids, oldest_ts) = {
+        let state = app.state::<Mutex<AppState>>();
+        let st = state.lock().map_err(|_| "状态锁异常".to_string())?;
+        let account = st
+            .active_account()
+            .ok_or_else(|| "当前没有激活的账号".to_string())?;
+        if account.demo || account.imap_host.trim().is_empty() {
+            return Err("演示账号不支持同步".into());
+        }
+        let secret = st.store.get_secret(account.id).map_err(|e| e.to_string())?;
+        let local_uids = st
+            .store
+            .folder_message_uids(account.id, FOLDER_INBOX)
+            .map_err(|e| e.to_string())?;
+        let oldest_ts = st
+            .store
+            .folder_oldest_timestamp(account.id, FOLDER_INBOX)
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| "收件箱里还没有邮件，请先同步收件箱".to_string())?;
+        (account, secret, local_uids, oldest_ts)
+    };
+    let (cred, fresh) = prepare_imap_cred(&account, secret)?;
+    if let Some(sec) = fresh {
+        let state = app.state::<Mutex<AppState>>();
+        let st = state.lock().map_err(|_| "状态锁异常".to_string())?;
+        st.store.set_secret(account.id, &sec).map_err(|e| e.to_string())?;
+    }
+    let local_set: std::collections::HashSet<u32> = local_uids.iter().map(|(_, u)| *u).collect();
+    let outcome = fetch_older_imap(
+        &account.imap_host,
+        account.imap_port,
+        account.imap_tls,
+        &cred,
+        &local_set,
+        oldest_ts,
+        SYNC_INITIAL_LIMIT as usize,
+    )?;
+    if outcome.mails.is_empty() {
+        return Ok(LoadOlderResult {
+            fetched: 0,
+            added: 0,
+            has_more: false,
+            message: "没有更早的邮件了".to_string(),
+        });
+    }
+    let items: Vec<storage::FetchedMessage> =
+        outcome.mails.into_iter().map(|f| f.into_storage()).collect();
+    let fetched = items.len();
+    let (added, total, threads) = {
+        let state = app.state::<Mutex<AppState>>();
+        let st = state.lock().map_err(|_| "状态锁异常".to_string())?;
+        let report = st
+            .store
+            .upsert_fetched(account.id, FOLDER_INBOX, &items)
+            .map_err(|e| e.to_string())?;
+        rebuild_threads(&st.store, account.id)?;
+        let after = st.store.counts(account.id).map_err(|e| e.to_string())?;
+        (report.inserted, after.0, after.1)
+    };
+    let message = format!(
+        "已加载更早邮件：拉取 {fetched} 封，新增 {added} 封{}；当前共 {total} 封 / {threads} 个对话",
+        if outcome.has_more { "，可能还有更早的邮件" } else { "" }
+    );
+    log_line("INFO", &format!("load_older_inbox({}): {message}", account.id));
+    Ok(LoadOlderResult {
+        fetched,
+        added,
+        has_more: outcome.has_more,
+        message,
+    })
+}
+
+#[tauri::command]
+async fn load_older_inbox(app: AppHandle) -> Result<LoadOlderResult, String> {
+    let app2 = app.clone();
+    tauri::async_runtime::spawn_blocking(move || load_older_blocking(&app2))
+        .await
+        .map_err(|e| format!("加载更早邮件任务异常: {e}"))?
+}
+
+/// 执行一次完整同步（阻塞版本）：回写 outbox → 增量/基线拉取 → 落库 → 通知前端。
+/// 手动同步、IDLE 实时同步、托盘菜单与自动同步都走这里。
+fn perform_sync_blocking(app: &AppHandle, account_id: Option<i64>) -> Result<SyncResult, String> {
+    let (account, secret, prev_state, local_uids) = {
+        let state = app.state::<Mutex<AppState>>();
+        let st = state.lock().map_err(|_| "状态锁异常".to_string())?;
+        let id = account_id
+            .or(st.active)
+            .ok_or_else(|| "当前没有激活的账号".to_string())?;
+        let account = st
+            .store
+            .account(id)
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| "账号不存在".to_string())?;
+        let secret = st.store.get_secret(id).map_err(|e| e.to_string())?;
+        let prev_state = st
+            .store
+            .folder_sync(id, FOLDER_INBOX)
+            .map_err(|e| e.to_string())?;
+        let local_uids = st
+            .store
+            .folder_message_uids(id, FOLDER_INBOX)
+            .map_err(|e| e.to_string())?;
+        (account, secret, prev_state, local_uids)
+    };
+    if account.demo || account.imap_host.trim().is_empty() {
+        return Err("该账号没有配置 IMAP 服务器（演示账号不支持同步）".into());
+    }
+
+    // 1) 先处理本地待回写操作（已读/星标/归档/删除）
+    let mut outbox_note = String::new();
+    match flush_outbox_for_account(app, account.id) {
+        Ok((ok, failed)) if ok + failed > 0 => {
+            if failed > 0 {
+                outbox_note = format!("；本地修改回写 {ok} 项成功、{failed} 项失败（下次重试）");
+            }
+        }
+        Ok(_) => {}
+        Err(e) => {
+            log_line("WARN", &format!("sync({}): 回写失败: {e}", account.id));
+            outbox_note = format!("；本地修改回写失败（稍后重试）：{e}");
+        }
+    }
+
+    // 2) 网络同步收件箱
+    let acc2 = account.clone();
+    let (cred, fresh) = prepare_imap_cred(&acc2, secret)?;
+    if let Some(sec) = fresh {
+        let state = app.state::<Mutex<AppState>>();
+        let st = state.lock().map_err(|_| "状态锁异常".to_string())?;
+        st.store
+            .set_secret(account.id, &sec)
+            .map_err(|e| e.to_string())?;
+    }
+    let outcome = sync_inbox_imap(
+        &acc2.imap_host,
+        acc2.imap_port,
+        acc2.imap_tls,
+        cred.auth(),
+        prev_state.as_ref(),
+        &local_uids,
+    )?;
+
+    // 3) 落库
+    let state = app.state::<Mutex<AppState>>();
+    let st = state.lock().map_err(|_| "状态锁异常".to_string())?;
+    let id = account.id;
+    let applied = apply_folder_sync(&st.store, id, FOLDER_INBOX, outcome)?;
+    let after = st.store.counts(id).map_err(|e| e.to_string())?;
+    let fetched = applied.inserted + applied.updated;
+    let added = applied.inserted;
+    let mut message = if applied.reset {
+        format!(
+            "UIDVALIDITY 变化，已重置收件箱并重建：拉取 {} 封，新增 {} 封",
+            fetched, added
+        )
+    } else if applied.baseline {
+        format!("同步完成（已建立增量水位）：拉取 {} 封，新增 {} 封", fetched, added)
+    } else {
+        match (fetched, applied.removed) {
+            (0, 0) => "增量同步完成：没有新邮件".to_string(),
+            (n, 0) => format!("增量同步完成：新邮件 {} 封", n),
+            (0, r) => format!("增量同步完成：远端已删除 {} 封", r),
+            (n, r) => format!("增量同步完成：新邮件 {} 封，远端已删除 {} 封", n, r),
+        }
+    };
+    if applied.failed > 0 {
+        message.push_str(&format!("，{} 封无法解析已跳过", applied.failed));
+    }
+    message.push_str(&outbox_note);
+    message.push_str(&format!("；当前共 {} 封 / {} 个对话", after.0, after.1));
+    log_line("INFO", &format!("sync_account({id}): {message}"));
+    let result = SyncResult {
+        fetched,
+        added,
+        removed: applied.removed,
+        reset: applied.reset,
+        message_count: after.0,
+        thread_count: after.1,
+        message,
+    };
+    drop(st);
+    if applied.inserted > 0 || applied.removed > 0 || applied.reset {
+        let payload = MailSyncedEvent {
+            account_id: id,
+            added: applied.inserted,
+            removed: applied.removed,
+            result: result.clone(),
+        };
+        let _ = app.emit("mail-synced", &payload);
+    }
+    Ok(result)
+}
+
+/// 连接实时监听用会话（保持具体流类型以支持 IDLE 的读超时设置）。
+enum WatchConn {
+    Tls(imap::Session<native_tls::TlsStream<TcpStream>>),
+    Plain(imap::Session<TcpStream>),
+}
+
+fn watch_connect(host: &str, port: u16, use_tls: bool, cred: &ImapCred) -> Result<WatchConn, String> {
+    if use_tls {
+        let tls = native_tls::TlsConnector::builder()
+            .build()
+            .map_err(|e| format!("初始化 TLS 失败: {e}"))?;
+        let client = imap::connect((host, port), host, &tls)
+            .map_err(|e| format!("连接 {host}:{port} 失败: {e}"))?;
+        Ok(WatchConn::Tls(login_session(client, cred.auth())?))
+    } else {
+        let stream = TcpStream::connect((host, port))
+            .map_err(|e| format!("连接 {host}:{port} 失败: {e}"))?;
+        let mut client = imap::Client::new(stream);
+        client
+            .read_greeting()
+            .map_err(|e| format!("读取服务器问候失败: {e}"))?;
+        Ok(WatchConn::Plain(login_session(client, cred.auth())?))
+    }
+}
+
+fn active_account_is(app: &AppHandle, account_id: i64) -> bool {
+    let state = app.state::<Mutex<AppState>>();
+    let Ok(st) = state.lock() else {
+        return false;
+    };
+    st.active == Some(account_id)
+}
+
+fn account_fingerprint(a: &AccountRow) -> String {
+    format!(
+        "{}|{}|{}|{}|{}|{}|{}|{}",
+        a.email, a.imap_host, a.imap_port, a.imap_tls, a.smtp_host, a.smtp_port, a.smtp_tls, a.smtp_plain
+    )
+}
+
+fn account_config_unchanged(app: &AppHandle, account_id: i64, fingerprint: &str) -> bool {
+    let state = app.state::<Mutex<AppState>>();
+    let Ok(st) = state.lock() else {
+        return false;
+    };
+    match st.store.account(account_id) {
+        Ok(Some(a)) => account_fingerprint(&a) == fingerprint,
+        _ => false,
+    }
+}
+
+/// 在已登录的会话上执行 IDLE 监听；不支持 IDLE 的服务器退化为每 60 秒轮询同步。
+fn realtime_idle_loop<S>(
+    app: &AppHandle,
+    account_id: i64,
+    fingerprint: &str,
+    session: &mut imap::Session<S>,
+) -> Result<(), String>
+where
+    S: Read + Write + imap::extensions::idle::SetReadTimeout,
+{
+    session
+        .select("INBOX")
+        .map_err(|e| format!("SELECT INBOX 失败: {e}"))?;
+    let caps = session
+        .capabilities()
+        .map_err(|e| format!("读取服务器能力失败: {e}"))?;
+    if !caps_has(&caps, "IDLE") {
+        log_line("INFO", "服务器不支持 IMAP IDLE，实时同步改为每 60 秒轮询");
+        let _ = session.logout();
+        loop {
+            std::thread::sleep(Duration::from_secs(60));
+            if !active_account_is(app, account_id) || !account_config_unchanged(app, account_id, fingerprint) {
+                break;
+            }
+            if let Err(e) = perform_sync_blocking(app, Some(account_id)) {
+                log_line("WARN", &format!("轮询同步失败: {e}"));
+            }
+        }
+        return Ok(());
+    }
+    log_line("INFO", &format!("实时同步：账号 {account_id} 进入 IMAP IDLE 监听"));
+    loop {
+        if !active_account_is(app, account_id) || !account_config_unchanged(app, account_id, fingerprint) {
+            break;
+        }
+        let wait_res = {
+            let mut handle = session
+                .idle()
+                .map_err(|e| format!("IDLE 启动失败: {e}"))?;
+            handle.set_keepalive(Duration::from_secs(29 * 60));
+            // 45 秒超时便于及时检查账号切换/退出；服务器推送新邮件则立即返回
+            handle.wait_with_timeout(Duration::from_secs(45))
+        };
+        match wait_res {
+            Ok(imap::extensions::idle::WaitOutcome::TimedOut) => {}
+            Ok(imap::extensions::idle::WaitOutcome::MailboxChanged) => {
+                log_line("INFO", &format!("IDLE：账号 {account_id} 收件箱发生变化"));
+                if let Err(e) = perform_sync_blocking(app, Some(account_id)) {
+                    log_line("WARN", &format!("IDLE 触发同步失败: {e}"));
+                }
+            }
+            Err(e) => return Err(format!("IDLE 等待失败: {e}")),
+        }
+    }
+    let _ = session.logout();
+    Ok(())
+}
+
+fn watch_account_cycle(app: &AppHandle, account: &AccountRow) -> Result<(), String> {
+    let secret = {
+        let state = app.state::<Mutex<AppState>>();
+        let st = state.lock().map_err(|_| "状态锁异常".to_string())?;
+        st.store.get_secret(account.id).map_err(|e| e.to_string())?
+    };
+    let (cred, fresh) = prepare_imap_cred(account, secret)?;
+    if let Some(sec) = fresh {
+        let state = app.state::<Mutex<AppState>>();
+        let st = state.lock().map_err(|_| "状态锁异常".to_string())?;
+        st.store
+            .set_secret(account.id, &sec)
+            .map_err(|e| e.to_string())?;
+    }
+    let conn = watch_connect(
+        &account.imap_host,
+        account.imap_port,
+        account.imap_tls,
+        &cred,
+    )?;
+    let fp = account_fingerprint(account);
+    match conn {
+        WatchConn::Tls(mut s) => realtime_idle_loop(app, account.id, &fp, &mut s),
+        WatchConn::Plain(mut s) => realtime_idle_loop(app, account.id, &fp, &mut s),
+    }
+}
+
+/// 后台实时同步线程：监听当前激活账号；切换账号或断线后自动重连。
+fn realtime_watcher_loop(app: AppHandle) {
+    let mut current_id: Option<i64> = None;
+    loop {
+        let account = {
+            let state = app.state::<Mutex<AppState>>();
+            let st = state.lock().ok();
+            st.and_then(|st| st.store.account(st.active?).ok().flatten())
+        };
+        let Some(account) = account.filter(|a| !a.demo && !a.imap_host.trim().is_empty()) else {
+            current_id = None;
+            std::thread::sleep(Duration::from_secs(5));
+            continue;
+        };
+        if current_id != Some(account.id) {
+            current_id = Some(account.id);
+            log_line(
+                "INFO",
+                &format!("实时同步：开始监听账号 {}（{}:{}）", account.id, account.imap_host, account.imap_port),
+            );
+        }
+        if let Err(e) = watch_account_cycle(&app, &account) {
+            log_line("WARN", &format!("实时同步连接中断（30 秒后重连）: {e}"));
+            std::thread::sleep(Duration::from_secs(30));
+        } else {
+            std::thread::sleep(Duration::from_secs(3));
+        }
+    }
+}
+
+fn start_realtime_watcher(app: &AppHandle) {
+    let handle = app.clone();
+    let _ = std::thread::Builder::new()
+        .name("mail-realtime".into())
+        .spawn(move || realtime_watcher_loop(handle));
 }
 
 // ---------------------------------------------------------------------------
@@ -2063,6 +3071,95 @@ fn apply_settings_update(st: &AppState, upd: &SettingsUpdate) -> Result<Settings
 // S3 辅助：搜索 / 传统视图 / 草稿
 // ---------------------------------------------------------------------------
 
+/// 公历 (y, m, d) → 自 1970-01-01 起的天数（Howard Hinnant 算法）。
+fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
+    let y = y - if m <= 2 { 1 } else { 0 };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = (y - era * 400) as u64;
+    let mp = if m > 2 { m - 3 } else { m + 9 } as u64;
+    let doy = (153 * mp + 2) / 5 + d as u64 - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe as i64 - 719_468
+}
+
+/// 解析 `YYYY-MM-DD` 为当天 UTC 00:00 的 Unix 秒。
+fn parse_ymd_utc(s: &str) -> Option<i64> {
+    let mut it = s.trim().split('-');
+    let y: i64 = it.next()?.parse().ok()?;
+    let m: u32 = it.next()?.parse().ok()?;
+    let d: u32 = it.next()?.parse().ok()?;
+    if it.next().is_some() || !(1970..=2200).contains(&y) || !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+        return None;
+    }
+    Some(days_from_civil(y, m, d) * 86_400)
+}
+
+/// 按空白切分搜索词（支持双引号包裹的短语）。
+fn split_search_tokens(q: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut in_quote = false;
+    for ch in q.chars() {
+        match ch {
+            '"' => in_quote = !in_quote,
+            c if c.is_whitespace() && !in_quote => {
+                if !cur.is_empty() {
+                    out.push(std::mem::take(&mut cur));
+                }
+            }
+            c => cur.push(c),
+        }
+    }
+    if !cur.is_empty() {
+        out.push(cur);
+    }
+    out
+}
+
+/// 把查询串解析为结构化过滤条件：
+/// `from:` `subject:` `has:attachment` `is:unread` `is:read` `is:starred` `before:YYYY-MM-DD` `after:YYYY-MM-DD`，
+/// 其余词作为自由文本全文检索。
+fn parse_search_query(query: &str) -> storage::SearchFilter {
+    let mut f = storage::SearchFilter::default();
+    let mut words: Vec<String> = Vec::new();
+    for tok in split_search_tokens(query) {
+        let mut handled = true;
+        if let Some((k, v)) = tok.split_once(':') {
+            let key = k.to_ascii_lowercase();
+            let val = v.trim();
+            match key.as_str() {
+                "from" if !val.is_empty() => f.from = Some(val.to_lowercase()),
+                "subject" if !val.is_empty() => f.subject = Some(val.to_string()),
+                "has" if val.eq_ignore_ascii_case("attachment") || val.eq_ignore_ascii_case("attachments") => {
+                    f.has_attachment = true;
+                }
+                "is" => match val.to_ascii_lowercase().as_str() {
+                    "unread" => f.unread = Some(true),
+                    "read" => f.unread = Some(false),
+                    "starred" => f.starred = Some(true),
+                    _ => handled = false,
+                },
+                "before" => match parse_ymd_utc(val) {
+                    Some(ts) => f.before = Some(ts),
+                    None => handled = false,
+                },
+                "after" => match parse_ymd_utc(val) {
+                    Some(ts) => f.after = Some(ts),
+                    None => handled = false,
+                },
+                _ => handled = false,
+            }
+        } else {
+            handled = false;
+        }
+        if !handled {
+            words.push(tok);
+        }
+    }
+    f.text = words.join(" ");
+    f
+}
+
 fn do_search(
     st: &AppState,
     query: &str,
@@ -2075,8 +3172,25 @@ fn do_search(
     if q.is_empty() {
         return Ok(vec![]);
     }
+    let f = parse_search_query(q);
+    if f.is_empty() {
+        return Ok(vec![]);
+    }
+    let structured = f.from.is_some()
+        || f.subject.is_some()
+        || f.has_attachment
+        || f.unread.is_some()
+        || f.starred.is_some()
+        || f.before.is_some()
+        || f.after.is_some();
+    if !structured && f.text.chars().count() >= 1 {
+        return st
+            .store
+            .search(account_id, &f.text, limit.unwrap_or(50))
+            .map_err(|e| e.to_string());
+    }
     st.store
-        .search(account_id, q, limit.unwrap_or(50))
+        .search_filtered(account_id, &f, limit.unwrap_or(50))
         .map_err(|e| e.to_string())
 }
 
@@ -2151,13 +3265,16 @@ fn do_get_message(st: &AppState, id: i64) -> Result<MessageDetail, String> {
     st.store
         .set_message_read(id, true)
         .map_err(|e| e.to_string())?;
+    let _ = enqueue_message_op(&st.store, id, "seen", "1");
     let m = &sm.msg;
     let from = m.from.first().cloned().unwrap_or(mime::EmailAddress {
         name: None,
         address: String::new(),
     });
     let text = plain_body(m);
-    let (html_blocked, html_remote) = html_documents(m.body_html.as_deref());
+    let cid_map = build_cid_map(&st.store, &sm.attachments);
+    let (html_blocked, html_remote) =
+        html_documents_with_cid(m.body_html.as_deref(), &cid_map);
     let stripped = quoting::strip_quotes(&text);
     let attachments = sm
         .attachments
@@ -2381,6 +3498,84 @@ fn delete_account(state: State<'_, Mutex<AppState>>, id: i64) -> Result<(), Stri
     Ok(())
 }
 
+#[derive(Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+struct UpdateAccountInput {
+    id: i64,
+    email: String,
+    display_name: String,
+    #[serde(default)]
+    signature: String,
+    imap_host: String,
+    imap_port: u16,
+    tls: bool,
+    smtp_host: String,
+    smtp_port: u16,
+    smtp_tls: bool,
+    smtp_plain: bool,
+    /// 留空表示不修改密码/授权码
+    #[serde(default)]
+    password: Option<String>,
+}
+
+/// 编辑账号：显示名、账号级签名、IMAP/SMTP 服务器配置，以及可选的密码/授权码更新。
+#[tauri::command]
+fn update_account(
+    state: State<'_, Mutex<AppState>>,
+    input: UpdateAccountInput,
+) -> Result<AccountInfo, String> {
+    let st = state.lock().map_err(|_| "状态锁异常".to_string())?;
+    let mut row = st
+        .store
+        .account(input.id)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "账号不存在".to_string())?;
+    let email = input.email.trim();
+    if !email.contains('@') || email.len() < 3 {
+        return Err("邮箱地址格式不正确".into());
+    }
+    let imap_host = input.imap_host.trim();
+    let smtp_host = input.smtp_host.trim();
+    if imap_host.is_empty() {
+        return Err("IMAP 服务器不能为空".into());
+    }
+    if smtp_host.is_empty() {
+        return Err("SMTP 服务器不能为空".into());
+    }
+    if input.imap_port == 0 || input.smtp_port == 0 {
+        return Err("端口必须大于 0".into());
+    }
+    if input.signature.chars().count() > 2000 {
+        return Err("账号签名不能超过 2000 个字符".into());
+    }
+    row.email = email.to_string();
+    row.display_name = input.display_name.trim().to_string();
+    row.signature = input.signature.trim().to_string();
+    row.imap_host = imap_host.to_string();
+    row.imap_port = input.imap_port;
+    row.imap_tls = input.tls;
+    row.smtp_host = smtp_host.to_string();
+    row.smtp_port = input.smtp_port;
+    row.smtp_tls = input.smtp_tls;
+    row.smtp_plain = input.smtp_plain && !input.smtp_tls;
+    st.store
+        .update_account_profile(&row)
+        .map_err(|e| e.to_string())?;
+    if let Some(pw) = input.password.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
+        let mut sec = st
+            .store
+            .get_secret(input.id)
+            .map_err(|e| e.to_string())?
+            .unwrap_or_default();
+        sec.password = Some(pw.to_string());
+        st.store
+            .set_secret(input.id, &sec)
+            .map_err(|e| e.to_string())?;
+    }
+    log_line("INFO", &format!("账号资料已更新: id={}", input.id));
+    account_info(&st, &row)
+}
+
 #[tauri::command]
 async fn add_account(
     state: State<'_, Mutex<AppState>>,
@@ -2496,13 +3691,29 @@ fn list_threads(
 }
 
 #[tauri::command]
-fn get_thread(state: State<'_, Mutex<AppState>>, id: i64) -> Result<ThreadDetail, String> {
+fn get_thread(
+    app: AppHandle,
+    state: State<'_, Mutex<AppState>>,
+    id: i64,
+) -> Result<ThreadDetail, String> {
     let st = state.lock().map_err(|_| "状态锁异常".to_string())?;
-    // 打开即标记该对话已读
+    // 打开即标记该对话已读，并排队回写服务器
     st.store
         .mark_thread_read(id, true)
         .map_err(|e| e.to_string())?;
-    thread_detail(&st, id)
+    let _ = enqueue_thread_op(&st.store, id, "seen", "1");
+    let account_id = st
+        .store
+        .thread(id)
+        .ok()
+        .flatten()
+        .map(|t| t.account_id);
+    let out = thread_detail(&st, id)?;
+    drop(st);
+    if let Some(aid) = account_id {
+        kick_outbox_flush(app, aid);
+    }
+    Ok(out)
 }
 
 #[tauri::command]
@@ -2603,13 +3814,25 @@ async fn save_attachment(
 }
 
 #[tauri::command]
-fn toggle_thread_star(state: State<'_, Mutex<AppState>>, id: i64) -> Result<bool, String> {
+fn toggle_thread_star(
+    app: AppHandle,
+    state: State<'_, Mutex<AppState>>,
+    id: i64,
+) -> Result<bool, String> {
     let st = state.lock().map_err(|_| "状态锁异常".to_string())?;
-    st.store.toggle_thread_star(id).map_err(|e| e.to_string())
+    let starred = st.store.toggle_thread_star(id).map_err(|e| e.to_string())?;
+    let _ = enqueue_thread_op(&st.store, id, "starred", if starred { "1" } else { "0" });
+    let account_id = st.store.thread(id).ok().flatten().map(|t| t.account_id);
+    drop(st);
+    if let Some(aid) = account_id {
+        kick_outbox_flush(app, aid);
+    }
+    Ok(starred)
 }
 
 #[tauri::command]
 fn set_thread_read(
+    app: AppHandle,
     state: State<'_, Mutex<AppState>>,
     id: i64,
     read: bool,
@@ -2617,23 +3840,50 @@ fn set_thread_read(
     let st = state.lock().map_err(|_| "状态锁异常".to_string())?;
     st.store
         .mark_thread_read(id, read)
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    let _ = enqueue_thread_op(&st.store, id, "seen", if read { "1" } else { "0" });
+    let account_id = st.store.thread(id).ok().flatten().map(|t| t.account_id);
+    drop(st);
+    if let Some(aid) = account_id {
+        kick_outbox_flush(app, aid);
+    }
+    Ok(())
 }
 
 #[tauri::command]
-fn archive_thread(state: State<'_, Mutex<AppState>>, id: i64) -> Result<(), String> {
+fn archive_thread(
+    app: AppHandle,
+    state: State<'_, Mutex<AppState>>,
+    id: i64,
+) -> Result<(), String> {
     let st = state.lock().map_err(|_| "状态锁异常".to_string())?;
-    st.store.archive_thread(id).map(|_| ()).map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-fn trash_thread(state: State<'_, Mutex<AppState>>, id: i64) -> Result<(), String> {
-    let st = state.lock().map_err(|_| "状态锁异常".to_string())?;
+    let _ = enqueue_thread_op(&st.store, id, "archive", "");
     st.store
-        .trash_thread(id)
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+        .archive_thread(id)
+        .map_err(|e| e.to_string())?;
+    let account_id = st.store.thread(id).ok().flatten().map(|t| t.account_id);
+    drop(st);
+    if let Some(aid) = account_id {
+        kick_outbox_flush(app, aid);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn trash_thread(
+    app: AppHandle,
+    state: State<'_, Mutex<AppState>>,
+    id: i64,
+) -> Result<(), String> {
+    let st = state.lock().map_err(|_| "状态锁异常".to_string())?;
+    let _ = enqueue_thread_op(&st.store, id, "trash", "");
+    st.store.trash_thread(id).map_err(|e| e.to_string())?;
+    let account_id = st.store.thread(id).ok().flatten().map(|t| t.account_id);
+    drop(st);
+    if let Some(aid) = account_id {
+        kick_outbox_flush(app, aid);
+    }
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------
@@ -3060,31 +4310,159 @@ fn list_messages(
 }
 
 #[tauri::command]
-fn get_message(state: State<'_, Mutex<AppState>>, id: i64) -> Result<MessageDetail, String> {
+fn get_message(
+    app: AppHandle,
+    state: State<'_, Mutex<AppState>>,
+    id: i64,
+) -> Result<MessageDetail, String> {
     let st = state.lock().map_err(|_| "状态锁异常".to_string())?;
-    do_get_message(&st, id)
+    let _ = enqueue_message_op(&st.store, id, "seen", "1");
+    let out = do_get_message(&st, id)?;
+    let account_id = st
+        .store
+        .message(id)
+        .ok()
+        .flatten()
+        .filter(|m| m.folder == FOLDER_INBOX)
+        .and_then(|_| st.store.message_account(id).ok().flatten());
+    drop(st);
+    if let Some(aid) = account_id {
+        kick_outbox_flush(app, aid);
+    }
+    Ok(out)
 }
 
 #[tauri::command]
-fn toggle_message_star(state: State<'_, Mutex<AppState>>, id: i64) -> Result<bool, String> {
+fn toggle_message_star(
+    app: AppHandle,
+    state: State<'_, Mutex<AppState>>,
+    id: i64,
+) -> Result<bool, String> {
     let st = state.lock().map_err(|_| "状态锁异常".to_string())?;
-    st.store.toggle_message_star(id).map_err(|e| e.to_string())
+    let starred = st.store.toggle_message_star(id).map_err(|e| e.to_string())?;
+    let _ = enqueue_message_op(&st.store, id, "starred", if starred { "1" } else { "0" });
+    let account_id = st.store.message_account(id).ok().flatten();
+    drop(st);
+    if let Some(aid) = account_id {
+        kick_outbox_flush(app, aid);
+    }
+    Ok(starred)
 }
 
 #[tauri::command]
 fn set_message_read(
+    app: AppHandle,
     state: State<'_, Mutex<AppState>>,
     id: i64,
     read: bool,
 ) -> Result<(), String> {
     let st = state.lock().map_err(|_| "状态锁异常".to_string())?;
-    st.store.set_message_read(id, read).map_err(|e| e.to_string())
+    st.store
+        .set_message_read(id, read)
+        .map_err(|e| e.to_string())?;
+    let _ = enqueue_message_op(&st.store, id, "seen", if read { "1" } else { "0" });
+    let account_id = st.store.message_account(id).ok().flatten();
+    drop(st);
+    if let Some(aid) = account_id {
+        kick_outbox_flush(app, aid);
+    }
+    Ok(())
 }
 
 #[tauri::command]
-fn trash_message(state: State<'_, Mutex<AppState>>, id: i64) -> Result<(), String> {
+fn trash_message(
+    app: AppHandle,
+    state: State<'_, Mutex<AppState>>,
+    id: i64,
+) -> Result<(), String> {
     let st = state.lock().map_err(|_| "状态锁异常".to_string())?;
-    st.store.trash_message(id).map_err(|e| e.to_string())
+    let _ = enqueue_message_op(&st.store, id, "trash", "");
+    st.store.trash_message(id).map_err(|e| e.to_string())?;
+    let account_id = st.store.message_account(id).ok().flatten();
+    drop(st);
+    if let Some(aid) = account_id {
+        kick_outbox_flush(app, aid);
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// 数据备份 / 打开数据目录
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+struct BackupResult {
+    path: String,
+    size_bytes: u64,
+    /// 复制的附件/草稿附件文件数
+    files: usize,
+}
+
+fn dir_stats(dir: &std::path::Path) -> (u64, usize) {
+    let mut size = 0u64;
+    let mut files = 0usize;
+    if let Ok(rd) = std::fs::read_dir(dir) {
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                let (s, f) = dir_stats(&p);
+                size += s;
+                files += f;
+            } else if let Ok(m) = e.metadata() {
+                size += m.len();
+                files += 1;
+            }
+        }
+    }
+    (size, files)
+}
+
+/// 选择目录并生成一致性备份（数据库快照 + 附件/草稿附件；不含可重新下载的翻译模型与日志）。
+#[tauri::command]
+async fn backup_data(app: AppHandle) -> Result<Option<BackupResult>, String> {
+    let picked = tauri::async_runtime::spawn_blocking(|| {
+        rfd::FileDialog::new()
+            .set_title("选择备份保存位置")
+            .pick_folder()
+    })
+    .await
+    .map_err(|e| format!("打开目录选择框失败: {e}"))?;
+    let Some(dest_parent) = picked else {
+        return Ok(None);
+    };
+    let app2 = app.clone();
+    let res = tauri::async_runtime::spawn_blocking(move || -> Result<BackupResult, String> {
+        let state = app2.state::<Mutex<AppState>>();
+        let st = state.lock().map_err(|_| "状态锁异常".to_string())?;
+        let folder = st.store.backup_to(&dest_parent).map_err(|e| e.to_string())?;
+        let (size_bytes, files) = dir_stats(&folder);
+        log_line(
+            "INFO",
+            &format!("数据备份完成: {}（{} 字节，{} 个附件文件）", folder.display(), size_bytes, files),
+        );
+        Ok(BackupResult {
+            path: folder.display().to_string(),
+            size_bytes,
+            files,
+        })
+    })
+    .await
+    .map_err(|e| format!("备份任务异常: {e}"))??;
+    Ok(Some(res))
+}
+
+/// 用系统文件管理器打开数据目录。
+#[tauri::command]
+fn open_data_dir(app: AppHandle) -> Result<String, String> {
+    let dir = {
+        let state = app.state::<Mutex<AppState>>();
+        let st = state.lock().map_err(|_| "状态锁异常".to_string())?;
+        st.store.root().display().to_string()
+    };
+    let target = dir.clone();
+    std::thread::spawn(move || open_browser(&target));
+    Ok(dir)
 }
 
 // ---------------------------------------------------------------------------
@@ -3349,150 +4727,17 @@ fn delete_draft(state: State<'_, Mutex<AppState>>, id: i64) -> Result<(), String
     st.store.delete_draft(id).map_err(|e| e.to_string())
 }
 
-/// 手动/定时同步收件箱：按 UIDVALIDITY + last_uid 水位做真增量同步。
+/// 手动同步收件箱：先回写本地待同步操作，再按 UIDVALIDITY + last_uid 水位做真增量同步。
 /// 只拉取新 UID 的邮件，并移除远端已删除的本地消息；首次同步（无水位）按日期取最新 30 封建立基线。
 #[tauri::command]
 async fn sync_account(
-    state: State<'_, Mutex<AppState>>,
+    app: AppHandle,
     account_id: Option<i64>,
 ) -> Result<SyncResult, String> {
-    let (account, secret, prev_state, local_uids) = {
-        let st = state.lock().map_err(|_| "状态锁异常".to_string())?;
-        let id = account_id
-            .or(st.active)
-            .ok_or_else(|| "当前没有激活的账号".to_string())?;
-        let account = st
-            .store
-            .account(id)
-            .map_err(|e| e.to_string())?
-            .ok_or_else(|| "账号不存在".to_string())?;
-        let secret = st.store.get_secret(id).map_err(|e| e.to_string())?;
-        let prev_state = st
-            .store
-            .folder_sync(id, FOLDER_INBOX)
-            .map_err(|e| e.to_string())?;
-        let local_uids = st
-            .store
-            .folder_message_uids(id, FOLDER_INBOX)
-            .map_err(|e| e.to_string())?;
-        (account, secret, prev_state, local_uids)
-    };
-    if account.demo || account.imap_host.trim().is_empty() {
-        return Err("该账号没有配置 IMAP 服务器（演示账号不支持同步）".into());
-    }
-    let acc2 = account.clone();
-    let sync_res = tauri::async_runtime::spawn_blocking(
-        move || -> Result<(InboxSyncOutcome, Option<Secret>), String> {
-            let mut secret_mut = secret;
-            if acc2.auth_kind == "oauth2" {
-                let need_refresh = match &secret_mut {
-                    Some(s) => {
-                        s.access_token.as_deref().unwrap_or("").is_empty()
-                            || s.access_token_expires_at
-                                .map(|e| e <= now_unix() + 60)
-                                .unwrap_or(true)
-                    }
-                    None => true,
-                };
-                if need_refresh {
-                    let fresh = refresh_secret_for(&acc2, secret_mut.clone())?;
-                    secret_mut = Some(fresh);
-                }
-            }
-            let (token, pass) = if acc2.auth_kind == "oauth2" {
-                let t = secret_mut
-                    .as_ref()
-                    .and_then(|s| s.access_token.clone())
-                    .filter(|t| !t.is_empty())
-                    .ok_or_else(|| "OAuth2 账号缺少 access_token，请重新授权".to_string())?;
-                (Some(t), None)
-            } else {
-                let p = secret_mut
-                    .as_ref()
-                    .and_then(|s| s.password.clone())
-                    .filter(|p| !p.is_empty())
-                    .ok_or_else(|| "账号缺少密码/授权码".to_string())?;
-                (None, Some(p))
-            };
-            let auth = match (&token, &pass) {
-                (Some(t), _) => ImapAuth::XOAuth2 {
-                    user: &acc2.email,
-                    token: t,
-                },
-                (_, Some(p)) => ImapAuth::Password {
-                    user: &acc2.email,
-                    pass: p,
-                },
-                _ => return Err("缺少登录凭据".into()),
-            };
-            let outcome = sync_inbox_imap(
-                &acc2.imap_host,
-                acc2.imap_port,
-                acc2.imap_tls,
-                auth,
-                prev_state.as_ref(),
-                &local_uids,
-            )?;
-            let fresh = if acc2.auth_kind == "oauth2" {
-                secret_mut
-            } else {
-                None
-            };
-            Ok((outcome, fresh))
-        },
-    )
-    .await
-    .map_err(|e| format!("同步任务异常: {e}"))?;
-
-    let (outcome, fresh_secret) = match sync_res {
-        Ok(v) => v,
-        Err(e) => {
-            log_line("ERROR", &format!("sync_account: {e}"));
-            return Err(e);
-        }
-    };
-
-    let st = state.lock().map_err(|_| "状态锁异常".to_string())?;
-    let id = account.id;
-    if let Some(sec) = fresh_secret {
-        st.store.set_secret(id, &sec).map_err(|e| e.to_string())?;
-    }
-    let applied = apply_folder_sync(&st.store, id, FOLDER_INBOX, outcome)?;
-    let after = st.store.counts(id).map_err(|e| e.to_string())?;
-    let fetched = applied.inserted + applied.updated;
-    let added = applied.inserted;
-    let mut message = if applied.reset {
-        format!(
-            "UIDVALIDITY 变化，已重置收件箱并重建：拉取 {} 封，新增 {} 封",
-            fetched, added
-        )
-    } else if applied.baseline {
-        format!("同步完成（已建立增量水位）：拉取 {} 封，新增 {} 封", fetched, added)
-    } else {
-        match (fetched, applied.removed) {
-            (0, 0) => "增量同步完成：没有新邮件".to_string(),
-            (n, 0) => format!("增量同步完成：新邮件 {} 封", n),
-            (0, r) => format!("增量同步完成：远端已删除 {} 封", r),
-            (n, r) => format!(
-                "增量同步完成：新邮件 {} 封，远端已删除 {} 封",
-                n, r
-            ),
-        }
-    };
-    if applied.failed > 0 {
-        message.push_str(&format!("，{} 封无法解析已跳过", applied.failed));
-    }
-    message.push_str(&format!("；当前共 {} 封 / {} 个对话", after.0, after.1));
-    log_line("INFO", &format!("sync_account({id}): {message}"));
-    Ok(SyncResult {
-        fetched,
-        added,
-        removed: applied.removed,
-        reset: applied.reset,
-        message_count: after.0,
-        thread_count: after.1,
-        message,
-    })
+    let app2 = app.clone();
+    tauri::async_runtime::spawn_blocking(move || perform_sync_blocking(&app2, account_id))
+        .await
+        .map_err(|e| format!("同步任务异常: {e}"))?
 }
 
 // ---------------------------------------------------------------------------
@@ -3549,6 +4794,60 @@ fn main() {
                 .build()
                 .map_err(|e| format!("创建主窗口失败: {e}"))?;
             log_line("INFO", "主窗口已创建");
+
+            // 后台实时同步线程（IMAP IDLE；服务器不支持时退化为 60 秒轮询）
+            start_realtime_watcher(app.handle());
+
+            // 系统托盘：打开主窗口 / 立即同步 / 退出
+            let show_item = MenuItem::with_id(app, "show", "打开主窗口", true, None::<&str>)?;
+            let sync_item = MenuItem::with_id(app, "sync", "立即同步", true, None::<&str>)?;
+            let quit_item = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
+            let tray_menu = Menu::with_items(app, &[&show_item, &sync_item, &quit_item])?;
+            let tray_icon = tauri::image::Image::new_owned(include_bytes!("../icons/tray-32.rgba").to_vec(), 32, 32);
+            TrayIconBuilder::with_id("main-tray")
+                .icon(tray_icon)
+                .tooltip("对话式邮箱 MailThread")
+                .menu(&tray_menu)
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id().as_ref() {
+                    "show" => {
+                        if let Some(w) = app.get_webview_window("main") {
+                            let _ = w.show();
+                            let _ = w.unminimize();
+                            let _ = w.set_focus();
+                        }
+                    }
+                    "sync" => {
+                        let h = app.clone();
+                        tauri::async_runtime::spawn_blocking(move || {
+                            match perform_sync_blocking(&h, None) {
+                                Ok(r) => log_line("INFO", &format!("托盘同步: {}", r.message)),
+                                Err(e) => log_line("WARN", &format!("托盘同步失败: {e}")),
+                            }
+                        });
+                    }
+                    "quit" => {
+                        log_line("INFO", "托盘菜单退出");
+                        app.exit(0);
+                    }
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        let app = tray.app_handle();
+                        if let Some(w) = app.get_webview_window("main") {
+                            let _ = w.show();
+                            let _ = w.unminimize();
+                            let _ = w.set_focus();
+                        }
+                    }
+                })
+                .build(app)?;
             let _ = &main_win;
             Ok(())
         })
@@ -3562,10 +4861,12 @@ fn main() {
             get_thread,
             get_attachment,
             save_attachment,
+            update_account,
             toggle_thread_star,
             set_thread_read,
             archive_thread,
             trash_thread,
+            load_older_inbox,
             compose_prepare,
             send_message,
             oauth_start,
@@ -3587,6 +4888,8 @@ fn main() {
             get_draft,
             delete_draft,
             sync_account,
+            backup_data,
+            open_data_dir,
             // 本地离线翻译
             translation_status,
             download_translation_model,
@@ -4893,4 +6196,336 @@ mod tests {
         assert_eq!(out2.uid_next, Some(507));
     }
 
+
+    #[test]
+    fn search_query_parser_handles_filters_phrases_and_bad_dates() {
+        let f = parse_search_query(r#"from:Bob@Vendor.test subject:"Quarterly invoice" has:attachment is:unread before:2026-12-31 after:2026-01-01 budget"#);
+        assert_eq!(f.from.as_deref(), Some("bob@vendor.test"));
+        assert_eq!(f.subject.as_deref(), Some("Quarterly invoice"));
+        assert!(f.has_attachment);
+        assert_eq!(f.unread, Some(true));
+        assert_eq!(f.starred, None);
+        assert_eq!(f.before, Some(parse_ymd_utc("2026-12-31").unwrap()));
+        assert_eq!(f.after, Some(parse_ymd_utc("2026-01-01").unwrap()));
+        assert_eq!(f.text, "budget");
+
+        // 普通文本（含 URL 冒号）保持为自由文本；无效日期不吞词
+        let g = parse_search_query("hello https://example.com before:not-a-date is:weird");
+        assert_eq!(g.text, "hello https://example.com before:not-a-date is:weird");
+        assert!(g.before.is_none() && g.unread.is_none());
+
+        // 日期转换与 civil_from_days 互为逆运算
+        for days in [0i64, 1, 19_000, 20_000, 20_800] {
+            let (y, m, d) = civil_from_days(days);
+            assert_eq!(days_from_civil(y, m, d), days);
+        }
+        assert_eq!(parse_ymd_utc("2026-12-25"), Some(days_from_civil(2026, 12, 25) * 86_400));
+        assert!(parse_ymd_utc("2026-13-01").is_none());
+        assert!(parse_ymd_utc("bad").is_none());
+    }
+
+    #[test]
+    fn do_search_applies_structured_filters() {
+        let (st, _id) = demo_state();
+        // 演示语料里至少有一封带附件的邮件
+        let hits = do_search(&st, "has:attachment", Some(50)).unwrap();
+        assert!(!hits.is_empty(), "演示语料应有带附件邮件");
+        let all = do_search(&st, "is:unread", Some(200)).unwrap();
+        assert!(all.iter().all(|h| !h.is_read));
+        let starred = do_search(&st, "is:starred", Some(50)).unwrap();
+        assert!(starred.iter().all(|h| h.is_starred));
+        // 自由文本仍走 FTS 兼容路径
+        let plain = do_search(&st, "会议", Some(20)).unwrap();
+        let structured_txt = do_search(&st, "会议 is:read", Some(20)).unwrap();
+        assert!(structured_txt.iter().all(|h| h.is_read));
+        assert!(plain.len() >= structured_txt.len());
+    }
+
+    #[test]
+    fn inline_cid_images_resolve_to_data_urls_in_html_documents() {
+        let store = Store::open_in_memory().unwrap();
+        let acc = store
+            .insert_account(&storage::AccountRow {
+                email: "alice@example.com".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        let png = vec![0x89u8, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4];
+        let mut msg = mime::Message {
+            message_id: Some("cid-1@x".into()),
+            subject: Some("Newsletter".into()),
+            from: vec![mime::EmailAddress {
+                name: Some("Shop".into()),
+                address: "shop@example.com".into(),
+            }],
+            date_timestamp: Some(1_700_000_000),
+            body_html: Some(
+                r#"<p>Hello</p><img src="cid:LOGO@example.com" alt="logo"><img src="cid:missing@example.com" alt="missing"><img src="https://tracker.test/p.gif" alt="pixel">"#
+                    .into(),
+            ),
+            ..Default::default()
+        };
+        msg.attachments.push(mime::Attachment {
+            filename: Some("logo.png".into()),
+            content_type: "image/png".into(),
+            size: png.len(),
+            content_id: Some("<logo@example.com>".into()),
+            is_inline: true,
+            data: png.clone(),
+        });
+        // 非图片类型的 cid 附件不应被映射
+        msg.attachments.push(mime::Attachment {
+            filename: Some("evil.svg".into()),
+            content_type: "image/svg+xml".into(),
+            size: 5,
+            content_id: Some("vector@example.com".into()),
+            is_inline: true,
+            data: b"<svg>".to_vec(),
+        });
+        let id = store
+            .upsert_messages(acc, FOLDER_INBOX, &[msg])
+            .unwrap()[0];
+        let sm = store.message(id).unwrap().unwrap();
+        let map = build_cid_map(&store, &sm.attachments);
+        assert!(map.contains_key("logo@example.com"));
+        assert!(!map.contains_key("vector@example.com"), "SVG 等不安全类型不映射");
+        let (blocked, remote) = html_documents_with_cid(sm.msg.body_html.as_deref(), &map);
+        let b = blocked.unwrap();
+        assert!(b.contains("data:image/png;base64,"), "cid 应替换为 data URL");
+        assert!(!b.contains("cid:logo"), "已解析的 cid 不应残留");
+        assert!(b.contains("内嵌图片"), "缺失的 cid 仍显示占位");
+        assert!(!b.contains("tracker.test"), "远程图片默认仍被阻止");
+        let r = remote.unwrap();
+        assert!(r.contains("data:image/png;base64,"));
+        assert!(r.contains("tracker.test"));
+    }
+
+    // 极简写回 mock：支持 LIST 特殊文件夹、UID STORE、UID MOVE、UID EXPUNGE
+    struct OutboxMockState {
+        seen: bool,
+        flagged: bool,
+        moved: Vec<String>,
+        commands: Vec<String>,
+    }
+
+    fn spawn_outbox_mock() -> (u16, std::sync::Arc<std::sync::Mutex<OutboxMockState>>) {
+        use std::io::Write as _;
+        use std::sync::{Arc, Mutex as StdMutex};
+        let state = Arc::new(StdMutex::new(OutboxMockState {
+            seen: false,
+            flagged: false,
+            moved: Vec::new(),
+            commands: Vec::new(),
+        }));
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let st = state.clone();
+        std::thread::spawn(move || {
+            for conn in listener.incoming() {
+                let Ok(mut stream) = conn else { break };
+                let st = st.clone();
+                std::thread::spawn(move || {
+                    let _ = stream.write_all(b"* OK mock outbox ready\r\n");
+                    let Ok(rs) = stream.try_clone() else { return };
+                    let mut reader = BufReader::new(rs);
+                    loop {
+                        let mut line = String::new();
+                        match reader.read_line(&mut line) {
+                            Ok(0) | Err(_) => return,
+                            Ok(_) => {}
+                        }
+                        let text = line.trim_end_matches(['\r', '\n']).to_string();
+                        let mut parts = text.splitn(3, ' ');
+                        let tag = parts.next().unwrap_or("").to_string();
+                        let cmd = parts.next().unwrap_or("").to_ascii_uppercase();
+                        let rest = parts.next().unwrap_or("").to_string();
+                        st.lock().unwrap().commands.push(text.clone());
+                        let resp: String = match cmd.as_str() {
+                            "CAPABILITY" => format!(
+                                "* CAPABILITY IMAP4rev1 MOVE UIDPLUS IDLE\r\n{tag} OK CAPABILITY completed\r\n"
+                            ),
+                            "LOGIN" | "NOOP" | "EXPUNGE" => {
+                                format!("{tag} OK {cmd} completed\r\n")
+                            }
+                            "LIST" => format!(
+                                "* LIST (\\HasNoChildren \\Archive) \"/\" \"Archive\"\r\n* LIST (\\HasNoChildren \\Trash) \"/\" \"Trash\"\r\n{tag} OK LIST completed\r\n"
+                            ),
+                            "SELECT" | "EXAMINE" => format!(
+                                "* 1 EXISTS\r\n* 0 RECENT\r\n* OK [UIDVALIDITY 1] ok\r\n* OK [UIDNEXT 2] ok\r\n{tag} OK [READ-WRITE] SELECT completed\r\n"
+                            ),
+                            "UID" => {
+                                let (sub, args) = rest.split_once(' ').unwrap_or((rest.as_str(), ""));
+                                match sub.to_ascii_uppercase().as_str() {
+                                    "STORE" => {
+                                        let mut g = st.lock().unwrap();
+                                        let query = args.split_once(' ').map(|x| x.1).unwrap_or("");
+                                        let add = query.starts_with('+');
+                                        if query.contains("\\Seen") {
+                                            g.seen = add;
+                                        }
+                                        if query.contains("\\Flagged") {
+                                            g.flagged = add;
+                                        }
+                                        format!("{tag} OK STORE completed\r\n")
+                                    }
+                                    "MOVE" => {
+                                        let target = args.split_once(' ').map(|x| x.1).unwrap_or("").to_string();
+                                        st.lock().unwrap().moved.push(target);
+                                        format!("{tag} OK MOVE completed\r\n")
+                                    }
+                                    "EXPUNGE" => format!("{tag} OK EXPUNGE completed\r\n"),
+                                    _ => format!("{tag} OK completed\r\n"),
+                                }
+                            }
+                            _ => format!("{tag} OK completed\r\n"),
+                        };
+                        let _ = stream.write_all(resp.as_bytes());
+                        let _ = stream.flush();
+                        if cmd == "LOGOUT" {
+                            return;
+                        }
+                    }
+                });
+            }
+        });
+        (port, state)
+    }
+
+    #[test]
+    fn outbox_flush_applies_flags_and_moves_on_server() {
+        let (port, state) = spawn_outbox_mock();
+        let cred = ImapCred::Password {
+            user: "alice@example.com".into(),
+            pass: "pw".into(),
+        };
+        let ops = vec![
+            storage::OutboxItem {
+                id: 1,
+                account_id: 1,
+                message_id: 11,
+                op: "seen".into(),
+                value: "1".into(),
+                uid: Some(7),
+                folder: FOLDER_INBOX.into(),
+                message_id_header: None,
+                attempts: 0,
+                last_error: None,
+            },
+            storage::OutboxItem {
+                id: 2,
+                account_id: 1,
+                message_id: 12,
+                op: "starred".into(),
+                value: "1".into(),
+                uid: Some(8),
+                folder: FOLDER_INBOX.into(),
+                message_id_header: None,
+                attempts: 0,
+                last_error: None,
+            },
+            storage::OutboxItem {
+                id: 3,
+                account_id: 1,
+                message_id: 13,
+                op: "archive".into(),
+                value: String::new(),
+                uid: Some(9),
+                folder: FOLDER_INBOX.into(),
+                message_id_header: None,
+                attempts: 0,
+                last_error: None,
+            },
+            storage::OutboxItem {
+                id: 4,
+                account_id: 1,
+                message_id: 14,
+                op: "trash".into(),
+                value: String::new(),
+                uid: Some(10),
+                folder: FOLDER_INBOX.into(),
+                message_id_header: None,
+                attempts: 0,
+                last_error: None,
+            },
+            // 已移出收件箱的过时操作：直接视为成功（无需回写）
+            storage::OutboxItem {
+                id: 5,
+                account_id: 1,
+                message_id: 15,
+                op: "seen".into(),
+                value: "1".into(),
+                uid: Some(11),
+                folder: FOLDER_ARCHIVE.into(),
+                message_id_header: None,
+                attempts: 0,
+                last_error: None,
+            },
+        ];
+        let results = flush_outbox_imap("127.0.0.1", port, false, &cred, &ops).unwrap();
+        assert_eq!(results.len(), 5);
+        assert!(results.iter().all(|(_, r)| r.is_ok()), "{results:?}");
+        let g = state.lock().unwrap();
+        assert!(g.seen, "UID STORE +FLAGS \\Seen 应执行");
+        assert!(g.flagged, "UID STORE +FLAGS \\Flagged 应执行");
+        assert_eq!(g.moved, vec!["\"Archive\"".to_string(), "\"Trash\"".to_string()]);
+        assert!(g.commands.iter().any(|c| c.contains("UID STORE 7 +FLAGS.SILENT (\\Seen)")));
+        assert!(g.commands.iter().any(|c| c.contains("UID MOVE 9 \"Archive\"")));
+        assert!(g.commands.iter().any(|c| c.contains("UID MOVE 10 \"Trash\"")));
+        assert!(!g.commands.iter().any(|c| c.contains("UID MOVE 11")), "过时操作不应触网");
+    }
+
+    #[test]
+    fn server_flags_backfill_respects_pending_outbox() {
+        let store = Store::open_in_memory().unwrap();
+        let acc = store
+            .insert_account(&storage::AccountRow {
+                email: "alice@example.com".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        let mk = |mid: &str, subject: &str, uid: u32, seen: bool| storage::FetchedMessage {
+            msg: mime::Message {
+                message_id: Some(mid.into()),
+                subject: Some(subject.into()),
+                from: vec![mime::EmailAddress { name: None, address: "bob@example.com".into() }],
+                date_timestamp: Some(1_700_000_000 + uid as i64),
+                body_text: Some("hi".into()),
+                ..Default::default()
+            },
+            uid: Some(uid),
+            seen: Some(seen),
+        };
+        let rep = store
+            .upsert_fetched(acc, FOLDER_INBOX, &[mk("sf-1@x", "A", 10, false), mk("sf-2@x", "B", 11, false)])
+            .unwrap();
+        assert_eq!(rep.inserted, 2);
+        let uids = store.folder_message_uids(acc, FOLDER_INBOX).unwrap();
+        let id_of = |want: u32| uids.iter().find(|(_, u)| *u == want).unwrap().0;
+        let (id10, id11) = (id_of(10), id_of(11));
+        // 本地对 UID 11 有尚未回写的「未读→已读」修改；服务器此时仍为未读
+        store.enqueue_outbox(acc, id11, "seen", "1").unwrap();
+        let outcome = InboxSyncOutcome {
+            uid_validity: Some(1),
+            last_uid: 12,
+            uid_next: Some(13),
+            baseline: false,
+            reset: false,
+            mails: Vec::new(),
+            removed_ids: Vec::new(),
+            failed: 0,
+            server_flags: [
+                (10u32, (true, true)),
+                (11u32, (false, true)),
+            ]
+            .into_iter()
+            .collect(),
+        };
+        apply_folder_sync(&store, acc, FOLDER_INBOX, outcome).unwrap();
+        let m10 = store.message(id10).unwrap().unwrap();
+        assert!(m10.is_read && m10.is_starred, "无本地待回写时应套用服务器 \\Seen/\\Flagged");
+        let m11 = store.message(id11).unwrap().unwrap();
+        assert!(!m11.is_read, "有 pending seen 操作时不被服务器旧值覆盖");
+        assert!(m11.is_starred, "starred 无 pending 时仍可回填服务器值");
+    }
 }
+

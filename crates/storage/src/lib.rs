@@ -116,6 +116,8 @@ pub struct AccountRow {
     pub oauth_token_endpoint: String,
     pub oauth_client_id: String,
     pub oauth_scope: String,
+    /// 该账号的邮件签名（留空则回退到全局签名）
+    pub signature: String,
     pub demo: bool,
     pub created_at: i64,
 }
@@ -138,6 +140,7 @@ impl Default for AccountRow {
             oauth_token_endpoint: String::new(),
             oauth_client_id: String::new(),
             oauth_scope: String::new(),
+            signature: String::new(),
             demo: false,
             created_at: 0,
         }
@@ -222,6 +225,23 @@ pub struct FolderSyncState {
     pub last_sync_at: i64,
 }
 
+/// 一条待回写 IMAP 的本地操作（已读/星标/归档/删除）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OutboxItem {
+    pub id: i64,
+    pub account_id: i64,
+    pub message_id: i64,
+    /// `seen` | `starred` | `archive` | `trash`
+    pub op: String,
+    /// 目标状态（"1"/"0"）；归档/删除为空
+    pub value: String,
+    pub uid: Option<u32>,
+    pub folder: String,
+    pub message_id_header: Option<String>,
+    pub attempts: i64,
+    pub last_error: Option<String>,
+}
+
 /// 归并引擎输出到存储层的对话同步项。
 #[derive(Debug, Clone)]
 pub struct ThreadSync {
@@ -250,6 +270,40 @@ pub struct ThreadRow {
     pub total_count: usize,
     /// 该对话当前包含消息的文件夹集合（用于文件夹过滤）
     pub folders: Vec<String>,
+}
+
+/// 结构化搜索条件（高级搜索）。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SearchFilter {
+    /// 自由文本（FTS / LIKE）
+    pub text: String,
+    /// 发件人包含（地址或显示名）
+    pub from: Option<String>,
+    /// 主题包含
+    pub subject: Option<String>,
+    /// 只看带附件的邮件
+    pub has_attachment: bool,
+    /// Some(true)=仅未读，Some(false)=仅已读
+    pub unread: Option<bool>,
+    /// Some(true)=仅星标
+    pub starred: Option<bool>,
+    /// 早于该 Unix 时间戳（不含）
+    pub before: Option<i64>,
+    /// 不早于该 Unix 时间戳（含）
+    pub after: Option<i64>,
+}
+
+impl SearchFilter {
+    pub fn is_empty(&self) -> bool {
+        self.text.trim().is_empty()
+            && self.from.is_none()
+            && self.subject.is_none()
+            && !self.has_attachment
+            && self.unread.is_none()
+            && self.starred.is_none()
+            && self.before.is_none()
+            && self.after.is_none()
+    }
 }
 
 /// 全文搜索命中（S3 F9）。
@@ -327,7 +381,8 @@ CREATE TABLE IF NOT EXISTS account (
     oauth_scope TEXT NOT NULL DEFAULT '',
     secret BLOB,
     demo INTEGER NOT NULL DEFAULT 0,
-    created_at INTEGER NOT NULL
+    created_at INTEGER NOT NULL,
+    signature TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS folder (
@@ -404,6 +459,20 @@ CREATE TABLE IF NOT EXISTS folder_sync (
     PRIMARY KEY (account_id, folder)
 );
 
+-- 待回写 IMAP 的操作队列（已读/星标/归档/删除）：本地先改、后台按序回写，失败重试
+CREATE TABLE IF NOT EXISTS outbox (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id INTEGER NOT NULL REFERENCES account(id) ON DELETE CASCADE,
+    message_id INTEGER NOT NULL REFERENCES message(id) ON DELETE CASCADE,
+    op TEXT NOT NULL,
+    value TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    UNIQUE(message_id, op)
+);
+CREATE INDEX IF NOT EXISTS idx_outbox_account ON outbox(account_id, id);
+
 -- S3：设置（键值）
 CREATE TABLE IF NOT EXISTS setting (
     key TEXT PRIMARY KEY,
@@ -460,7 +529,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS message_fts USING fts5(
 );
 "#;
 
-const ACCOUNT_COLS: &str = "id, email, display_name, provider, imap_host, imap_port, imap_tls, smtp_host, smtp_port, smtp_tls, smtp_plain, auth_kind, oauth_token_endpoint, oauth_client_id, oauth_scope, demo, created_at";
+const ACCOUNT_COLS: &str = "id, email, display_name, provider, imap_host, imap_port, imap_tls, smtp_host, smtp_port, smtp_tls, smtp_plain, auth_kind, oauth_token_endpoint, oauth_client_id, oauth_scope, demo, created_at, signature";
 
 const MSG_COLS: &str = "id, msg_key, folder, message_id, in_reply_to_json, references_json, subject, from_json, to_json, cc_json, bcc_json, date, date_timestamp, body_text, body_html, is_read, is_starred, thread_id, reply_to_json, uid";
 
@@ -506,6 +575,10 @@ impl Store {
             "CREATE INDEX IF NOT EXISTS idx_message_uid ON message(account_id, folder, uid)",
             [],
         );
+        // 旧库没有账号级签名（outbox 表由 SCHEMA_SQL 的 IF NOT EXISTS 创建）
+        let _ = self
+            .conn
+            .execute("ALTER TABLE account ADD COLUMN signature TEXT NOT NULL DEFAULT ''", []);
         Ok(())
     }
 
@@ -565,8 +638,8 @@ impl Store {
             now_unix()
         };
         self.conn.execute(
-            "INSERT INTO account (email, display_name, provider, imap_host, imap_port, imap_tls, smtp_host, smtp_port, smtp_tls, smtp_plain, auth_kind, oauth_token_endpoint, oauth_client_id, oauth_scope, demo, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+            "INSERT INTO account (email, display_name, provider, imap_host, imap_port, imap_tls, smtp_host, smtp_port, smtp_tls, smtp_plain, auth_kind, oauth_token_endpoint, oauth_client_id, oauth_scope, demo, created_at, signature)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
             params![
                 row.email,
                 row.display_name,
@@ -584,6 +657,7 @@ impl Store {
                 row.oauth_scope,
                 row.demo as i64,
                 created_at,
+                row.signature,
             ],
         )?;
         let id = self.conn.last_insert_rowid();
@@ -638,6 +712,173 @@ impl Store {
             params![auth_kind, token_endpoint, client_id, scope, id],
         )?;
         Ok(())
+    }
+
+    /// 更新账号资料与服务器配置（不涉及认证方式与 OAuth 字段；凭据由 `set_secret` 单独更新）。
+    pub fn update_account_profile(&self, row: &AccountRow) -> Result<()> {
+        self.conn.execute(
+            "UPDATE account SET email=?1, display_name=?2, provider=?3, signature=?4, imap_host=?5, imap_port=?6, imap_tls=?7, smtp_host=?8, smtp_port=?9, smtp_tls=?10, smtp_plain=?11 WHERE id=?12",
+            params![
+                row.email,
+                row.display_name,
+                row.provider,
+                row.signature,
+                row.imap_host,
+                row.imap_port as i64,
+                row.imap_tls as i64,
+                row.smtp_host,
+                row.smtp_port as i64,
+                row.smtp_tls as i64,
+                row.smtp_plain as i64,
+                row.id,
+            ],
+        )?;
+        Ok(())
+    }
+
+    // -----------------------------------------------------------------------
+    // IMAP 回写队列（outbox）
+    // -----------------------------------------------------------------------
+
+    /// 入队（同一消息同一操作只保留最新值）。
+    pub fn enqueue_outbox(
+        &self,
+        account_id: i64,
+        message_id: i64,
+        op: &str,
+        value: &str,
+    ) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO outbox (account_id, message_id, op, value, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(message_id, op) DO UPDATE SET
+               value = excluded.value,
+               attempts = 0,
+               last_error = NULL",
+            params![account_id, message_id, op, value, now_unix()],
+        )?;
+        Ok(())
+    }
+
+    /// 某账号待回写操作（按入队顺序）。
+    pub fn outbox_items(&self, account_id: i64) -> Result<Vec<OutboxItem>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT o.id, o.account_id, o.message_id, o.op, o.value, m.uid, COALESCE(m.folder,''), m.message_id, o.attempts, o.last_error
+             FROM outbox o LEFT JOIN message m ON m.id = o.message_id
+             WHERE o.account_id = ?1 ORDER BY o.id",
+        )?;
+        let rows = stmt.query_map(params![account_id], |r| {
+            Ok(OutboxItem {
+                id: r.get(0)?,
+                account_id: r.get(1)?,
+                message_id: r.get(2)?,
+                op: r.get(3)?,
+                value: r.get(4)?,
+                uid: r.get::<_, Option<i64>>(5)?.map(|v| v.max(0) as u32),
+                folder: r.get(6)?,
+                message_id_header: r.get(7)?,
+                attempts: r.get(8)?,
+                last_error: r.get(9)?,
+            })
+        })?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r?);
+        }
+        Ok(out)
+    }
+
+    /// 待回写集合 `(message_id, op)`，用于同步服务器标志时避免覆盖本地未回写的改动。
+    pub fn outbox_pending(&self, account_id: i64) -> Result<std::collections::HashSet<(i64, String)>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT message_id, op FROM outbox WHERE account_id = ?1")?;
+        let rows = stmt.query_map(params![account_id], |r| {
+            Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+        })?;
+        let mut set = std::collections::HashSet::new();
+        for r in rows {
+            set.insert(r?);
+        }
+        Ok(set)
+    }
+
+    /// 回写成功，移出队列。
+    pub fn outbox_done(&self, id: i64) -> Result<()> {
+        self.conn
+            .execute("DELETE FROM outbox WHERE id = ?1", params![id])?;
+        Ok(())
+    }
+
+    /// 回写失败，记录错误与尝试次数（下次同步重试）。
+    pub fn outbox_fail(&self, id: i64, err: &str) -> Result<()> {
+        self.conn.execute(
+            "UPDATE outbox SET attempts = attempts + 1, last_error = ?1 WHERE id = ?2",
+            params![err.chars().take(300).collect::<String>(), id],
+        )?;
+        Ok(())
+    }
+
+    /// 更新消息的已读/星标状态（`None` 表示不改）；用于服务器标志回填。
+    pub fn update_message_flags(
+        &self,
+        message_id: i64,
+        read: Option<bool>,
+        starred: Option<bool>,
+    ) -> Result<()> {
+        if let Some(r) = read {
+            self.conn.execute(
+                "UPDATE message SET is_read = ?1 WHERE id = ?2",
+                params![r as i64, message_id],
+            )?;
+        }
+        if let Some(st) = starred {
+            self.conn.execute(
+                "UPDATE message SET is_starred = ?1 WHERE id = ?2",
+                params![st as i64, message_id],
+            )?;
+            self.conn.execute(
+                "UPDATE thread SET is_starred = EXISTS(SELECT 1 FROM message WHERE thread_id = thread.id AND is_starred = 1) WHERE id = (SELECT thread_id FROM message WHERE id = ?1)",
+                params![message_id],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// 备份数据：在 `dest_parent` 下创建 `MailThread-backup-<时间戳>/`，
+    /// 用 SQLite `VACUUM INTO` 生成一致性数据库快照，并复制附件/草稿附件目录（不含可重新下载的翻译模型）。
+    pub fn backup_to(&self, dest_parent: &Path) -> Result<PathBuf> {
+        let stamp = now_unix();
+        let mut folder = dest_parent.join(format!("MailThread-backup-{stamp}"));
+        let mut n = 1;
+        while folder.exists() {
+            folder = dest_parent.join(format!("MailThread-backup-{stamp}-{n}"));
+            n += 1;
+        }
+        std::fs::create_dir_all(&folder)?;
+        let db_path = folder.join("mail.db");
+        let escaped = db_path.display().to_string().replace('\'', "''");
+        self.conn.execute(&format!("VACUUM INTO '{escaped}'"), [])?;
+        for sub in ["attachments", "draft-attachments"] {
+            let src = self.root.join(sub);
+            if src.exists() {
+                copy_dir_recursive(&src, &folder.join(sub))?;
+            }
+        }
+        Ok(folder)
+    }
+
+    /// 某文件夹内最旧一封消息的时间戳（用于「加载更早」定位边界）。
+    pub fn folder_oldest_timestamp(&self, account_id: i64, folder: &str) -> Result<Option<i64>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT MIN(COALESCE(date_timestamp, 0)) FROM message WHERE account_id = ?1 AND folder = ?2",
+                params![account_id, folder],
+                |r| r.get::<_, Option<i64>>(0),
+            )
+            .optional()?
+            .flatten())
     }
 
     pub fn delete_account(&self, id: i64) -> Result<()> {
@@ -2173,6 +2414,136 @@ impl Store {
         }
         Ok(out)
     }
+
+    /// 高级搜索：自由文本 + `from:` / `subject:` / `has:attachment` / `is:unread` / `is:starred` /
+    /// `before:` / `after:` 组合过滤（按时间倒序）。
+    pub fn search_filtered(
+        &self,
+        account_id: i64,
+        f: &SearchFilter,
+        limit: usize,
+    ) -> Result<Vec<SearchHit>> {
+        if f.is_empty() {
+            return Ok(vec![]);
+        }
+        let limit = limit.clamp(1, 500);
+        let mut conds: Vec<String> = Vec::new();
+        let mut vals: Vec<rusqlite::types::Value> = Vec::new();
+        vals.push(rusqlite::types::Value::Integer(account_id));
+        let text = f.text.trim();
+        if !text.is_empty() {
+            if text.chars().count() >= 3 {
+                let escaped = text.replace('"', "\"");
+                conds.push(
+                    "m.id IN (SELECT rowid FROM message_fts WHERE message_fts MATCH ?)".into(),
+                );
+                vals.push(rusqlite::types::Value::Text(format!("\"{escaped}\"")));
+            } else {
+                let pat = format!("%{}%", escape_like(text));
+                conds.push(
+                    "(COALESCE(m.subject,'') LIKE ? ESCAPE '\\' OR COALESCE(m.body_text,'') LIKE ? ESCAPE '\\' OR COALESCE(m.body_html,'') LIKE ? ESCAPE '\\' OR m.from_json LIKE ? ESCAPE '\\' OR m.to_json LIKE ? ESCAPE '\\' OR m.cc_json LIKE ? ESCAPE '\\')".into(),
+                );
+                for _ in 0..6 {
+                    vals.push(rusqlite::types::Value::Text(pat.clone()));
+                }
+            }
+        }
+        if let Some(from) = f.from.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            let pat = format!("%{}%", from.to_lowercase().replace('%', ""));
+            conds.push("LOWER(COALESCE(m.from_json,'')) LIKE ?".into());
+            vals.push(rusqlite::types::Value::Text(pat));
+        }
+        if let Some(subj) = f.subject.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            let pat = format!("%{}%", subj.replace('%', ""));
+            conds.push("COALESCE(m.subject,'') LIKE ? ESCAPE '\\'".into());
+            vals.push(rusqlite::types::Value::Text(pat));
+        }
+        if f.has_attachment {
+            conds.push("EXISTS(SELECT 1 FROM attachment a WHERE a.message_ref = m.id)".into());
+        }
+        if let Some(unread) = f.unread {
+            conds.push(if unread {
+                "m.is_read = 0".into()
+            } else {
+                "m.is_read = 1".into()
+            });
+        }
+        if let Some(starred) = f.starred {
+            conds.push(if starred {
+                "m.is_starred = 1".into()
+            } else {
+                "m.is_starred = 0".into()
+            });
+        }
+        if let Some(before) = f.before {
+            conds.push("COALESCE(m.date_timestamp, 0) < ?".into());
+            vals.push(rusqlite::types::Value::Integer(before));
+        }
+        if let Some(after) = f.after {
+            conds.push("COALESCE(m.date_timestamp, 0) >= ?".into());
+            vals.push(rusqlite::types::Value::Integer(after));
+        }
+        if conds.is_empty() {
+            return Ok(vec![]);
+        }
+        let sql = format!(
+            "SELECT m.id FROM message m WHERE m.account_id = ? AND {} ORDER BY COALESCE(m.date_timestamp, 0) DESC, m.id DESC LIMIT ?",
+            conds.join(" AND ")
+        );
+        vals.push(rusqlite::types::Value::Integer(limit as i64));
+        let mut ids: Vec<i64> = Vec::new();
+        {
+            let mut stmt = self.conn.prepare(&sql)?;
+            let rows = stmt.query_map(rusqlite::params_from_iter(vals.iter()), |r| r.get::<_, i64>(0))?;
+            for r in rows {
+                ids.push(r?);
+            }
+        }
+        let mut out = Vec::with_capacity(ids.len());
+        for id in ids {
+            let Some(sm) = self.message(id)? else { continue };
+            let m = &sm.msg;
+            let body = body_plain_for_search(m);
+            let sender = m
+                .from
+                .first()
+                .map(|a| match &a.name {
+                    Some(n) if !n.trim().is_empty() => format!("{} <{}>", n.trim(), a.address),
+                    _ => a.address.clone(),
+                })
+                .unwrap_or_default();
+            let subject = m.subject.clone().unwrap_or_default();
+            let snippet = make_snippet(&body, &subject, text, 90);
+            out.push(SearchHit {
+                message_id: sm.id,
+                thread_id: sm.thread_id,
+                subject,
+                from: sender,
+                snippet,
+                folder: sm.folder,
+                date_timestamp: m.date_timestamp,
+                is_read: sm.is_read,
+                is_starred: sm.is_starred,
+            });
+        }
+        Ok(out)
+    }
+}
+
+/// 递归复制目录（覆盖同名文件），用于数据备份。
+fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<()> {
+    std::fs::create_dir_all(dst)?;
+    for entry in std::fs::read_dir(src)? {
+        let entry = entry?;
+        let path = entry.path();
+        let target = dst.join(entry.file_name());
+        if path.is_dir() {
+            copy_dir_recursive(&path, &target)?;
+        } else {
+            std::fs::copy(&path, &target)?;
+        }
+    }
+    Ok(())
 }
 
 /// 将消息写入 FTS 索引（先删后插，保证更新一致）。
@@ -2299,6 +2670,7 @@ fn account_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<AccountRow> {
         oauth_scope: r.get(14)?,
         demo: r.get::<_, i64>(15)? != 0,
         created_at: r.get(16)?,
+        signature: r.get::<_, Option<String>>(17)?.unwrap_or_default(),
     })
 }
 
@@ -3567,4 +3939,201 @@ mod tests {
         store.delete_account(acc).unwrap();
         assert!(store.get_translation(msg2, "zh", "m1", "h2").unwrap().is_none());
     }
+
+    #[test]
+    fn search_filtered_supports_structured_queries() {
+        let store = Store::open_in_memory().unwrap();
+        let acc = store.insert_account(&sample_account("alice@example.com")).unwrap();
+        let mut m1 = sample_msg("af-1@x", "Quarterly Invoice", 100);
+        m1.from = vec![mime_core::EmailAddress { name: Some("Bob".into()), address: "bob@vendor.test".into() }];
+        let mut m2 = sample_msg("af-2@x", "Lunch plans", 200);
+        m2.from = vec![mime_core::EmailAddress { name: Some("Carol".into()), address: "carol@example.com".into() }];
+        m2.body_text = Some("Let us meet at noon".into());
+        let ids = store
+            .upsert_messages(acc, FOLDER_INBOX, &[m1, m2])
+            .unwrap();
+        store.set_message_read(ids[1], true).unwrap();
+        store.toggle_message_star(ids[0]).unwrap();
+
+        let hits = store
+            .search_filtered(acc, &SearchFilter { text: "Invoice".into(), ..Default::default() }, 20)
+            .unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].message_id, ids[0]);
+
+        let hits = store
+            .search_filtered(acc, &SearchFilter { from: Some("bob@vendor".into()), ..Default::default() }, 20)
+            .unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].message_id, ids[0]);
+
+        let hits = store
+            .search_filtered(acc, &SearchFilter { unread: Some(true), ..Default::default() }, 20)
+            .unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].message_id, ids[0]);
+
+        let hits = store
+            .search_filtered(acc, &SearchFilter { starred: Some(true), ..Default::default() }, 20)
+            .unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].message_id, ids[0]);
+
+        assert!(store
+            .search_filtered(acc, &SearchFilter { has_attachment: true, ..Default::default() }, 20)
+            .unwrap()
+            .is_empty());
+
+        let hits = store
+            .search_filtered(acc, &SearchFilter { after: Some(150), before: Some(300), ..Default::default() }, 20)
+            .unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].message_id, ids[1]);
+
+        let hits = store
+            .search_filtered(acc, &SearchFilter { subject: Some("lunch".into()), ..Default::default() }, 20)
+            .unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].message_id, ids[1]);
+
+        // 组合条件：文本 + 未读
+        assert!(store
+            .search_filtered(acc, &SearchFilter { text: "Quarterly".into(), unread: Some(false), ..Default::default() }, 20)
+            .unwrap()
+            .is_empty());
+    }
+
+    #[test]
+    fn account_signature_outbox_and_flag_helpers_work() {
+        let store = Store::open_in_memory().unwrap();
+        let mut acc = sample_account("alice@example.com");
+        acc.signature = "Alice\nSales".into();
+        let id = store.insert_account(&acc).unwrap();
+        let row = store.account(id).unwrap().unwrap();
+        assert_eq!(row.signature, "Alice\nSales");
+
+        // 更新账号资料（签名/服务器）
+        let mut upd = row.clone();
+        upd.signature = "New Sig".into();
+        upd.email = "alice2@example.com".into();
+        upd.imap_host = "imap.example.org".into();
+        upd.imap_port = 993;
+        upd.display_name = "Alice Two".into();
+        store.update_account_profile(&upd).unwrap();
+        let got = store.account(id).unwrap().unwrap();
+        assert_eq!(got.email, "alice2@example.com");
+        assert_eq!(got.signature, "New Sig");
+        assert_eq!(got.imap_host, "imap.example.org");
+        assert_eq!(got.display_name, "Alice Two");
+
+        let m1 = store
+            .upsert_messages(id, FOLDER_INBOX, &[sample_msg("ob-1@x", "One", 10)])
+            .unwrap()[0];
+        let m2 = store
+            .upsert_messages(id, FOLDER_INBOX, &[sample_msg("ob-2@x", "Two", 20)])
+            .unwrap()[0];
+
+        // 入队与合并（同一消息同一操作只保留最新值）
+        store.enqueue_outbox(id, m1, "seen", "1").unwrap();
+        store.enqueue_outbox(id, m1, "seen", "0").unwrap();
+        store.enqueue_outbox(id, m1, "starred", "1").unwrap();
+        store.enqueue_outbox(id, m2, "archive", "").unwrap();
+        let items = store.outbox_items(id).unwrap();
+        assert_eq!(items.len(), 3);
+        let seen = items.iter().find(|i| i.message_id == m1 && i.op == "seen").unwrap();
+        assert_eq!(seen.value, "0");
+        assert_eq!(seen.folder, FOLDER_INBOX);
+        assert_eq!(items.iter().find(|i| i.op == "starred").unwrap().value, "1");
+
+        let pending = store.outbox_pending(id).unwrap();
+        assert!(pending.contains(&(m1, "seen".to_string())));
+        assert!(pending.contains(&(m2, "archive".to_string())));
+
+        store.outbox_fail(seen.id, "temporary").unwrap();
+        let items = store.outbox_items(id).unwrap();
+        let seen = items.iter().find(|i| i.message_id == m1 && i.op == "seen").unwrap();
+        assert_eq!(seen.attempts, 1);
+        assert_eq!(seen.last_error.as_deref(), Some("temporary"));
+        store.outbox_done(seen.id).unwrap();
+        assert_eq!(store.outbox_items(id).unwrap().len(), 2);
+
+        // 删除消息时 outbox 行随外键级联清理
+        store.delete_messages(&[m2]).unwrap();
+        let items = store.outbox_items(id).unwrap();
+        assert!(items.iter().all(|i| i.message_id != m2));
+        assert_eq!(items.len(), 1);
+
+        // 会话最旧时间戳（加载更早边界）
+        assert_eq!(store.folder_oldest_timestamp(id, FOLDER_INBOX).unwrap(), Some(10));
+
+        // 账号删除级联清理 outbox
+        store.delete_account(id).unwrap();
+        assert!(store.outbox_items(id).unwrap().is_empty());
+    }
+
+    #[test]
+    fn update_message_flags_updates_thread_star_aggregate() {
+        let store = Store::open_in_memory().unwrap();
+        let acc = store.insert_account(&sample_account("alice@example.com")).unwrap();
+        let ids = store
+            .upsert_messages(
+                acc,
+                FOLDER_INBOX,
+                &[sample_msg("fl-1@x", "Flag", 10), sample_msg("fl-2@x", "Flag 2", 20)],
+            )
+            .unwrap();
+        // 先建线程
+        let msgs = store.messages(acc).unwrap();
+        let key = "k-flag".to_string();
+        store
+            .sync_threads(
+                acc,
+                &[ThreadSync {
+                    key,
+                    subject: "Flag".into(),
+                    participants: vec!["bob@example.com".into()],
+                    earliest: Some(10),
+                    latest: Some(20),
+                    message_ids: msgs.iter().map(|m| m.id).collect(),
+                }],
+            )
+            .unwrap();
+        let tid = store.thread_of_message(ids[0]).unwrap().unwrap();
+        store.update_message_flags(ids[0], Some(true), Some(true)).unwrap();
+        let m = store.message(ids[0]).unwrap().unwrap();
+        assert!(m.is_read && m.is_starred);
+        assert!(store.thread(tid).unwrap().unwrap().starred);
+        // 取消全部星标后线程星标聚合为 false
+        store.update_message_flags(ids[0], None, Some(false)).unwrap();
+        assert!(!store.message(ids[0]).unwrap().unwrap().is_starred);
+        assert!(!store.thread(tid).unwrap().unwrap().starred);
+    }
+
+    #[test]
+    fn backup_to_writes_consistent_snapshot_and_attachments() {
+        let store = Store::open_in_memory().unwrap();
+        let acc = store.insert_account(&sample_account("alice@example.com")).unwrap();
+        let msg = sample_msg("bk-1@x", "Backup me", 100);
+        store.upsert_messages(acc, FOLDER_INBOX, &[msg]).unwrap();
+        let dest = std::env::temp_dir().join(format!(
+            "mail-desktop-backup-{}-{}",
+            std::process::id(),
+            now_nanos()
+        ));
+        std::fs::create_dir_all(&dest).unwrap();
+        let folder = store.backup_to(&dest).unwrap();
+        assert!(folder.join("mail.db").exists());
+        assert!(folder.join("attachments").exists(), "附件目录应被复制");
+        drop(store);
+        // 备份库可用 Store::open 打开并读到原账号与消息
+        let restored = Store::open(&folder).unwrap();
+        let accs = restored.accounts().unwrap();
+        assert_eq!(accs.len(), 1);
+        assert_eq!(accs[0].email, "alice@example.com");
+        let (mc, _tc) = restored.counts(accs[0].id).unwrap();
+        assert_eq!(mc, 1);
+        assert!(folder.join("mail.db").metadata().unwrap().len() > 0);
+        let _ = std::fs::remove_dir_all(&dest);
+    }
 }
+

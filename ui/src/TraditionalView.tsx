@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { MessageDetail } from "./types";
 import { AttachmentCard } from "./AttachmentCard";
-import { fmtFullTime, hashColor, initialOf, prettyNameOf } from "./util";
+import { fmtFullTime, hashColor, initialOf, prettyNameOf, senderWarning } from "./util";
 import type { ReplyKind } from "./ConversationView";
 import { useMessageTranslation } from "./useTranslation";
 import { TranslationPanel } from "./TranslationPanel";
@@ -77,6 +77,10 @@ export function TraditionalView({
   const folderLabel = FOLDER_LABEL[detail.folder];
   const hasHtml = !!detail.htmlBlocked;
   const frameDoc = loadRemote ? detail.htmlRemote ?? detail.htmlBlocked : detail.htmlBlocked;
+  const spoofWarn = detail.isMe ? null : senderWarning(detail.fromName, detail.fromAddress);
+  const visibleAtts = detail.attachments.filter(
+    (a) => !(a.isInline && a.contentId && a.contentType.toLowerCase().startsWith("image/"))
+  );
 
   return (
     <section className="conv-col">
@@ -159,6 +163,7 @@ export function TraditionalView({
       </div>
 
       <div className="read-pane">
+        {spoofWarn && <div className="sender-warn">⚠ {spoofWarn}</div>}
         <div className="detail-grid read-meta">
           <span>发件人</span>
           <span>{fromDisplay}</span>

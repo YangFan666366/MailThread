@@ -1,6 +1,6 @@
 ﻿Unicode true
 !ifndef PRODUCT_VERSION
-  !define PRODUCT_VERSION "0.2.0"
+  !define PRODUCT_VERSION "0.3.0"
 !endif
 !ifndef SOURCE_DIR
   !define SOURCE_DIR "${__FILEDIR__}\..\dist\windows-x64"

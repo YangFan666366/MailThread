@@ -1332,6 +1332,96 @@ td,th{padding:4px 6px;}\
 .remote-img-blocked{display:inline-block;background:#f1f3fb;border:1px dashed #c5cad6;color:#6b7280;font-size:12px;padding:3px 8px;border-radius:6px;}\
 ";
 
+/// 将 HTML 中形如 `src="cid:xxx"` 的引用替换为调用方提供的安全 `data:image/...;base64,...` 地址。
+///
+/// 只处理标签内的 `src` 属性（引号包围或未加引号），文本节点中的 `cid:` 不会被改写。
+/// `cid_map` 的键应为规范化后的 Content-ID（去尖括号、trim、小写），值必须由调用方保证是
+/// 位图 `data:` URL；替换结果仍会经过 [`sanitize_html`] 的图片白名单校验。
+pub fn resolve_cid_sources(html: &str, cid_map: &std::collections::HashMap<String, String>) -> String {
+    if cid_map.is_empty() || !html.to_ascii_lowercase().contains("cid:") {
+        return html.to_string();
+    }
+    let b = html.as_bytes();
+    let n = b.len();
+    let mut out = String::with_capacity(html.len());
+    let mut i = 0usize;
+    let mut in_tag = false;
+    let mut last = 0usize;
+    while i < n {
+        let c = b[i];
+        if c == b'<' {
+            in_tag = true;
+            i += 1;
+            continue;
+        }
+        if c == b'>' {
+            in_tag = false;
+            i += 1;
+            continue;
+        }
+        if !in_tag {
+            i += 1;
+            continue;
+        }
+        if c == b'<' {
+            i += 1;
+            continue;
+        }
+        // 必须位于属性名边界：前面是空白
+        let prev_ws = i == 0 || matches!(b[i - 1], b' ' | b'\t' | b'\n' | b'\r' | b'\x0c' | b'/');
+        if prev_ws && i + 3 <= n && b[i..i + 3].eq_ignore_ascii_case(b"src") {
+            let mut j = i + 3;
+            while j < n && b[j].is_ascii_whitespace() {
+                j += 1;
+            }
+            if j < n && b[j] == b'=' {
+                j += 1;
+                while j < n && b[j].is_ascii_whitespace() {
+                    j += 1;
+                }
+                if j < n {
+                    let (vstart, vend, next) = if b[j] == b'"' || b[j] == b'\'' {
+                        let q = b[j];
+                        let vs = j + 1;
+                        let mut ve = vs;
+                        while ve < n && b[ve] != q {
+                            ve += 1;
+                        }
+                        (vs, ve, (ve + 1).min(n))
+                    } else {
+                        let vs = j;
+                        let mut ve = vs;
+                        while ve < n && !b[ve].is_ascii_whitespace() && b[ve] != b'>' {
+                            ve += 1;
+                        }
+                        (vs, ve, ve)
+                    };
+                    let val = &html[vstart..vend];
+                    let val_trim = val.trim();
+                    if val_trim.len() > 4 && val_trim.to_ascii_lowercase().starts_with("cid:") {
+                        let id = val_trim[4..]
+                            .trim()
+                            .trim_start_matches('<')
+                            .trim_end_matches('>')
+                            .trim()
+                            .to_ascii_lowercase();
+                        if let Some(data_url) = cid_map.get(&id) {
+                            out.push_str(&html[last..vstart]);
+                            out.push_str(data_url);
+                            last = vend;
+                        }
+                    }
+                    i = next;
+                    continue;
+                }
+            }
+        }
+        i += 1;
+    }
+    out.push_str(&html[last..]);
+    out
+}
+
 /// 输出可直接放入 `<iframe sandbox>` 的完整安全文档（含 CSP 二次防线与基础样式）。
 pub fn sanitize_document(html: &str, opts: &SanitizeOptions) -> String {
     let body = sanitize_html(html, opts);
@@ -1825,4 +1915,29 @@ mod tests {
         assert_eq!(html_to_text("<p>&#20013;&#x6587;</p>"), "中文");
     }
 
+
+    #[test]
+    fn resolve_cid_sources_replaces_only_src_attributes() {
+        use std::collections::HashMap;
+        let mut map = HashMap::new();
+        map.insert(
+            "logo@example.com".to_string(),
+            "data:image/png;base64,iVBORw0KGgo=".to_string(),
+        );
+        let html = r#"<p>cid:logo@example.com</p><img src="CID:Logo@Example.com" alt="logo"><img src='cid:missing@x'><img src=cid:logo@example.com>"#;
+        let out = resolve_cid_sources(html, &map);
+        assert!(out.contains(r#"<p>cid:logo@example.com</p>"#), "text node must stay");
+        assert!(out.contains(r#"<img src="data:image/png;base64,iVBORw0KGgo=" alt="logo">"#), "{out}");
+        assert!(out.contains(r#"<img src='cid:missing@x'>"#), "{out}");
+        assert!(out.contains(r#"<img src=data:image/png;base64,iVBORw0KGgo=>"#), "{out}");
+        // 替换后的图片仍符合清洗白名单（data:image/png 允许），缺失的 cid 保持占位
+        let cleaned = sanitize_html(&out, &SanitizeOptions::default());
+        assert!(cleaned.contains("data:image/png;base64,iVBORw0KGgo="));
+        assert!(cleaned.contains("内嵌图片"));
+        // 空映射原样返回
+        let empty = HashMap::new();
+        assert_eq!(resolve_cid_sources(html, &empty), html);
+    }
+
 }
+

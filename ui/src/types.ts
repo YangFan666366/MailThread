@@ -16,6 +16,24 @@ export interface AccountInfo {
   hasSecret: boolean;
   messageCount: number;
   threadCount: number;
+  /** 账号级签名；为空时回退到全局设置中的签名 */
+  signature: string;
+}
+
+export interface UpdateAccountInput {
+  id: number;
+  email: string;
+  displayName: string;
+  signature: string;
+  imapHost: string;
+  imapPort: number;
+  tls: boolean;
+  smtpHost: string;
+  smtpPort: number;
+  smtpTls: boolean;
+  smtpPlain: boolean;
+  /** 留空表示不修改密码/授权码 */
+  password?: string | null;
 }
 
 export interface ProviderInfo {
@@ -356,4 +374,24 @@ export interface TranslationResult {
   skipped: boolean;
   cached: boolean;
   note: string | null;
+}
+
+export interface LoadOlderResult {
+  fetched: number;
+  added: number;
+  hasMore: boolean;
+  message: string;
+}
+
+export interface MailSyncedEvent {
+  accountId: number;
+  added: number;
+  removed: number;
+  result: SyncResult;
+}
+
+export interface BackupResult {
+  path: string;
+  sizeBytes: number;
+  files: number;
 }

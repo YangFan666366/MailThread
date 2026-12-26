@@ -97,3 +97,18 @@ export function senderInAllowlist(fromAddress: string, allow: string[] | undefin
     return d === domain;
   });
 }
+
+/**
+ * 发件人显示名安全提示：显示名里若包含另一个邮箱地址（且与真实 From 地址不同），
+ * 可能是仿冒/钓鱼；返回提示文案，否则返回 null。
+ */
+export function senderWarning(fromName: string | null | undefined, fromAddress: string): string | null {
+  const name = (fromName ?? "").trim();
+  if (!name) return null;
+  const m = name.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+  if (!m) return null;
+  const inName = m[0].toLowerCase();
+  const actual = (fromAddress ?? "").trim().toLowerCase();
+  if (!actual || inName === actual) return null;
+  return `显示名中包含另一个邮箱地址 ${m[0]}，实际发件地址为 ${fromAddress}，请谨慎核实后再回复或点击链接。`;
+}

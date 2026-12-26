@@ -15,7 +15,7 @@
 - 外链处理与协议校验（`src-tauri/src/main.rs` 的 `is_openable_external` / `open_browser`）
 - 本地凭据加密（`crates/storage` 的 DPAPI 实现）
 - 离线翻译（`crates/translate`、`onnxruntime.dll` 加载、模型下载校验；翻译过程不应产生网络请求、不应记录邮件内容）
-- IMAP/SMTP/OAuth2 协议处理
+- IMAP/SMTP/OAuth2 协议处理（含双向回写 outbox 与 IDLE 监听）
 
 ## 安全设计摘要
 
@@ -24,7 +24,9 @@
 - 账号凭据与 OAuth2 令牌使用 Windows DPAPI 加密保存，仅当前 Windows 用户可解密。
 - 应用不包含遥测，不上传本地数据。
 - 本地翻译只在本机进程内运行，邮件内容不发送给任何在线翻译服务；翻译模型首次从固定镜像下载并做 SHA-256 校验。
+- IMAP 回写队列只发送已读/星标/移动指令，不上传邮件正文；账号编辑密码留空不会覆盖已有加密凭据。
+- 发件人显示名包含其它邮箱地址时给出仿冒提醒；数据备份为本地文件，凭据保持 DPAPI 加密。
 
 ## 支持版本
 
-当前仅维护最新发布版本（`v0.2.x` 测试版）。
+当前仅维护最新发布版本（`v0.3.x` 测试版）。
