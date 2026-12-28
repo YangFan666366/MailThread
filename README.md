@@ -143,6 +143,13 @@ CI 在 Windows 上运行核心 crate 测试与前端构建；界面通过 WebVie
 - 界面仅简体中文，暂无自动更新、代码签名与 macOS/Linux 构建。
 - HTML 清洗器为自研白名单实现（非完整 HTML5 解析器），欢迎安全审计与 fuzz。
 
+## 反馈与建议
+
+- **Bug 报告 / 功能建议**：[提交 Issue](https://github.com/YangFan666366/MailThread/issues/new/choose)（已提供表单模板）
+- **使用交流与开放讨论**：[GitHub Discussions](https://github.com/YangFan666366/MailThread/discussions)
+- **安全漏洞**：请勿公开提交，按 [SECURITY.md](SECURITY.md) 所述方式私下反馈
+- 提交前请先搜索是否已有相同 Issue，并**不要附带真实邮件正文、邮箱密码、授权码、OAuth2 令牌或他人隐私**。
+
 ## 参与贡献
 
 欢迎提交 Issue / PR，详见 [CONTRIBUTING.md](CONTRIBUTING.md)。核心模块（`threading`、`quoting`）要求附带语料与测试。
