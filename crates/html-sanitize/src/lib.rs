@@ -1422,16 +1422,45 @@ pub fn resolve_cid_sources(html: &str, cid_map: &std::collections::HashMap<Strin
     out
 }
 
-/// 输出可直接放入 `<iframe sandbox>` 的完整安全文档（含 CSP 二次防线与基础样式）。
+/// 注入邮件预览文档的固定高度上报脚本（只读取内容高度并以 `postMessage` 发给父窗口，不接触任何邮件数据）。
+///
+/// 该常量文本的 SHA-256（见 [`frame_script_sha256`]）同时登记在：
+/// - 文档自身的 `<meta http-equiv="Content-Security-Policy">`（`script-src`）；
+/// - `src-tauri/tauri.conf.json` 应用级 CSP 的 `script-src`（srcdoc iframe 继承）。
+///
+/// 任何改动都必须同步更新两处哈希，否则脚本会被拦截（测试 `frame_script_hash_registered_in_tauri_csp`
+/// 会校验 tauri.conf.json 一致性）。
+pub const FRAME_SCRIPT: &str = r#"(function(){var last=-1,t=null;function send(){t=null;var d=document.documentElement,b=document.body;var h=Math.ceil(Math.max(d?d.scrollHeight:0,b?b.scrollHeight:0,b?b.offsetHeight:0));if(h>0&&h!==last){last=h;try{parent.postMessage({source:"mailthread-frame",type:"height",height:h},"*");}catch(e){}}}function s(){if(t===null){t=setTimeout(send,40);}}if(typeof ResizeObserver!=="undefined"){try{var ro=new ResizeObserver(s);ro.observe(document.documentElement);if(document.body){ro.observe(document.body);}}catch(e){}}window.addEventListener("load",s);window.addEventListener("resize",s);document.addEventListener("load",s,true);if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",s);}send();s();})();"#;
+
+/// [`FRAME_SCRIPT`] 的 CSP 哈希关键字（`sha256-<Base64>`）。
+pub fn frame_script_sha256() -> String {
+    use base64::Engine as _;
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(FRAME_SCRIPT.as_bytes());
+    format!(
+        "sha256-{}",
+        base64::engine::general_purpose::STANDARD.encode(digest)
+    )
+}
+
+/// 输出可直接放入 `<iframe sandbox="allow-scripts ...">` 的完整安全文档（含 CSP 二次防线与基础样式）。
+///
+/// 文档内联只允许两段内容：清洗后的邮件样式，以及末尾注入的 [`FRAME_SCRIPT`]（按 SHA-256 哈希精确放行）；
+/// 邮件里原有的 `<script>` 已被 [`sanitize_html`] 剥离，且哈希不匹配的脚本仍会被 `script-src` 拦截。
 pub fn sanitize_document(html: &str, opts: &SanitizeOptions) -> String {
     let body = sanitize_html(html, opts);
+    let script_csp = format!("script-src '{}'", frame_script_sha256());
     let csp = if opts.allow_remote_images {
-        "default-src 'none'; img-src data: https: http:; style-src 'unsafe-inline'; font-src 'none'; media-src 'none'; script-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none';"
+        format!(
+            "default-src 'none'; img-src data: https: http:; style-src 'unsafe-inline'; font-src 'none'; media-src 'none'; {script_csp}; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none';"
+        )
     } else {
-        "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src 'none'; media-src 'none'; script-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none';"
+        format!(
+            "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src 'none'; media-src 'none'; {script_csp}; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none';"
+        )
     };
     format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"{csp}\"><style>{BASE_CSS}</style></head><body>{body}</body></html>"
+        "<!doctype html><html><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"{csp}\"><style>{BASE_CSS}</style></head><body>{body}<script>{FRAME_SCRIPT}</script></body></html>"
     )
 }
 
@@ -1867,7 +1896,24 @@ mod tests {
         assert!(doc.contains("Content-Security-Policy"));
         assert!(doc.contains("default-src 'none'"));
         assert!(doc.contains("img-src data:;"));
-        assert!(doc.contains("script-src 'none'"));
+        let script_src = format!("script-src '{}'", frame_script_sha256());
+        assert!(doc.contains(&script_src), "{doc}");
+        let script_directive = doc
+            .split("script-src ")
+            .nth(1)
+            .and_then(|s| s.split(';').next())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        assert_eq!(
+            script_directive,
+            format!("'{}'", frame_script_sha256()),
+            "script-src 只应放行固定脚本哈希: {doc}"
+        );
+        assert!(!script_directive.contains("unsafe-inline"));
+        assert!(!script_directive.contains("'self'"));
+        assert!(doc.contains("<script>"));
+        assert!(doc.contains(FRAME_SCRIPT));
         assert!(!doc.contains("https://t.test/a.png"));
         let doc2 = sanitize_document(
             "<img src=\"https://t.test/a.png\">",
@@ -1877,6 +1923,37 @@ mod tests {
         );
         assert!(doc2.contains("img-src data: https: http:"));
         assert!(doc2.contains("https://t.test/a.png"));
+        assert!(doc2.contains(&script_src));
+    }
+
+    #[test]
+    fn frame_script_is_fixed_and_registered_in_tauri_csp() {
+        // 脚本里不得出现邮件内容/动态拼装入口；且只做尺寸上报
+        assert!(FRAME_SCRIPT.contains("postMessage"));
+        assert!(FRAME_SCRIPT.contains("scrollHeight"));
+        assert!(!FRAME_SCRIPT.contains("innerHTML"));
+        assert!(!FRAME_SCRIPT.contains("XMLHttpRequest"));
+        assert!(!FRAME_SCRIPT.contains("fetch("));
+        let hash = frame_script_sha256();
+        assert!(hash.starts_with("sha256-"));
+        let conf = include_str!("../../../src-tauri/tauri.conf.json");
+        let needle = format!("'{}'", hash);
+        assert!(
+            conf.contains(&needle),
+            "tauri.conf.json 的 CSP 未登记当前脚本哈希 {needle}（改脚本后必须同步重算）"
+        );
+        // 应用级 CSP 不得放开 unsafe-inline / unsafe-eval 脚本
+        assert!(!conf.contains("script-src 'self' 'unsafe-inline'"));
+        assert!(!conf.contains("'unsafe-eval'"));
+        // 清洗后的邮件里原有的脚本标签、事件处理器仍被剥离
+        let blocked_doc = sanitize_document(
+            "<p onclick=\"x()\">ok</p><script>parent.postMessage({height:9999},\"*\")</script>",
+            &SanitizeOptions::default(),
+        );
+        assert!(!blocked_doc.contains("onclick"));
+        assert!(!blocked_doc.contains("parent.postMessage({height:9999}"));
+        assert_eq!(blocked_doc.matches("<script>").count(), 1, "{blocked_doc}");
+        assert_eq!(blocked_doc.matches("</script>").count(), 1, "{blocked_doc}");
     }
 
     #[test]

@@ -15,8 +15,14 @@ interface Props {
   prefill: ComposePrefill | null;
   replyTo: number | null;
   draft: DraftView | null;
-  signature: string;
-  account: AccountInfo | null;
+  /** 全部账号（发件账号下拉切换用） */
+  accounts: AccountInfo[];
+  /** 当前激活账号（默认发件人） */
+  activeAccount: AccountInfo | null;
+  /** 设置里的全局签名（账号未单独设置签名时使用） */
+  globalSignature: string;
+  /** 外部带入的初始正文（如从就地回复「展开完整编辑器」传来）；null 表示按签名模板初始化 */
+  initialBody?: string | null;
   onClose: () => void;
   onSent: (res: SendResult) => void;
   /** 草稿保存/删除后通知父组件刷新草稿列表 */
@@ -36,18 +42,30 @@ function approxBase64Bytes(b64: string): number {
   return Math.max(0, Math.floor((clean.length * 3) / 4) - pad);
 }
 
+function signatureFor(acc: AccountInfo | null | undefined, globalSignature: string): string {
+  const own = acc?.signature?.trim();
+  return own ? acc!.signature : globalSignature;
+}
+
+function accountLabel(a: AccountInfo): string {
+  return a.displayName?.trim() ? `${a.displayName.trim()} <${a.email}>` : a.email;
+}
+
 export function ComposeModal({
   open,
   prefill,
   replyTo,
   draft,
-  signature,
-  account,
+  accounts,
+  activeAccount,
+  globalSignature,
+  initialBody,
   onClose,
   onSent,
   onDraftChanged,
 }: Props) {
   const [draftId, setDraftId] = useState<number | null>(null);
+  const [fromId, setFromId] = useState<number | null>(null);
   const [kind, setKind] = useState("new");
   const [to, setTo] = useState("");
   const [cc, setCc] = useState("");
@@ -69,6 +87,9 @@ export function ComposeModal({
   const baselineRef = useRef<string>("");
   const fileRef = useRef<HTMLInputElement | null>(null);
 
+  const fromAccount =
+    accounts.find((a) => a.id === fromId) ?? activeAccount ?? accounts[0] ?? null;
+
   useEffect(() => {
     if (!open) return;
     setError(null);
@@ -78,6 +99,7 @@ export function ComposeModal({
     setSaving(false);
     setSavedNote(null);
     setShowQuote(false);
+    setFromId(activeAccount?.id ?? accounts[0]?.id ?? null);
     if (draft) {
       setDraftId(draft.id);
       setKind(draft.kind);
@@ -109,8 +131,10 @@ export function ComposeModal({
     const toV = (prefill?.to ?? []).join(", ");
     const ccV = (prefill?.cc ?? []).join(", ");
     const subjectV = prefill?.subject ?? "";
-    // 新写 / 回复 / 回复全部：自动带入签名（转发不带）
-    const bodyV = signature && k !== "forward" ? signature : "";
+    // 新写 / 回复 / 回复全部：自动带入签名（转发不带）；就地回复带入的正文优先
+    const sig = signatureFor(activeAccount ?? accounts[0] ?? null, globalSignature);
+    const bodyV =
+      initialBody != null ? initialBody : sig && k !== "forward" ? sig : "";
     const attV = (prefill?.attachments ?? []).map((a) => ({
       filename: a.filename,
       contentType: a.contentType,
@@ -133,11 +157,12 @@ export function ComposeModal({
       body: bodyV,
       atts: attV.map((a) => [a.filename, a.base64.length]),
     });
-  }, [open, prefill, draft, signature]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, prefill, draft, initialBody, activeAccount?.id]);
 
   // 草稿自动保存：内容相对打开时发生变化后，停止输入 2 秒静默保存
   useEffect(() => {
-    if (!open || composerBusy || saving || !account) return;
+    if (!open || composerBusy || saving || !fromAccount) return;
     const snap = JSON.stringify({
       to,
       cc,
@@ -170,13 +195,12 @@ export function ComposeModal({
         setSavedNote(`草稿已自动保存（${new Date().toLocaleTimeString()}）`);
         onDraftChanged();
       } catch {
-        // 自动保存失败不打断输入；手动「保存草稿」会给出错误提示
+        // 自动保存失败不打断输入；关闭时会再次尝试保存并提示错误
       }
     }, 2000);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, to, cc, bcc, subject, body, attachments, sending, saving, account?.id, kind]);
-
+  }, [open, to, cc, bcc, subject, body, attachments, sending, saving, fromAccount?.id, kind]);
 
   const addFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -195,36 +219,74 @@ export function ComposeModal({
     if (fileRef.current) fileRef.current.value = "";
   };
 
+  const persistDraft = async (okNote: string) => {
+    if (!fromAccount) {
+      throw new Error("当前没有可用的发件账号");
+    }
+    const view = await api.saveDraft({
+      id: draftId,
+      kind,
+      replyTo: draft ? draft.replyTo : replyTo,
+      to: splitAddrs(to),
+      cc: splitAddrs(cc),
+      bcc: splitAddrs(bcc),
+      subject,
+      body,
+      attachments: attachments.map((a) => ({
+        filename: a.filename,
+        contentType: a.contentType,
+        base64: a.base64,
+      })),
+    });
+    setDraftId(view.id);
+    setSavedNote(okNote);
+    onDraftChanged();
+    return view;
+  };
+
   const saveDraft = async () => {
     if (saving || composerBusy) return;
-    if (!account) {
-      setError("当前没有激活的账号");
+    if (!fromAccount) {
+      setError("当前没有可用的发件账号");
       return;
     }
     setError(null);
     setSaving(true);
     try {
-      const view = await api.saveDraft({
-        id: draftId,
-        kind,
-        replyTo: draft ? draft.replyTo : replyTo,
-        to: splitAddrs(to),
-        cc: splitAddrs(cc),
-        bcc: splitAddrs(bcc),
-        subject,
-        body,
-        attachments: attachments.map((a) => ({
-          filename: a.filename,
-          contentType: a.contentType,
-          base64: a.base64,
-        })),
-      });
-      setDraftId(view.id);
-      setSavedNote(`草稿已保存（${new Date().toLocaleTimeString()}）`);
-      onDraftChanged();
+      await persistDraft(`草稿已保存（${new Date().toLocaleTimeString()}）`);
     } catch (e) {
       setError(String(e));
     } finally {
+      setSaving(false);
+    }
+  };
+
+  /**
+   * 关闭撰写窗：若相对打开时有改动且非空，先把草稿立即保存（不再等 2 秒防抖）再关闭；
+   * 保存失败则留在弹窗并提示，避免无提示丢内容。显式放弃请用「删除草稿」。
+   */
+  const requestClose = async () => {
+    if (composerBusy || saving) return;
+    const snap = JSON.stringify({
+      to,
+      cc,
+      bcc,
+      subject,
+      body,
+      atts: attachments.map((a) => [a.filename, a.base64.length]),
+    });
+    const hasContent = !!(to.trim() || cc.trim() || bcc.trim() || subject.trim() || body.trim() || attachments.length);
+    if (snap === baselineRef.current || !hasContent || !fromAccount) {
+      onClose();
+      return;
+    }
+    setError(null);
+    setSaving(true);
+    try {
+      await persistDraft("草稿已保存");
+      onClose();
+    } catch (e) {
+      setError(`草稿保存失败，先别关闭：${String(e)}`);
       setSaving(false);
     }
   };
@@ -255,15 +317,15 @@ export function ComposeModal({
       setError("请至少填写一个收件人");
       return;
     }
-    if (!account) {
-      setError("当前没有激活的账号");
+    if (!fromAccount) {
+      setError("当前没有可用的发件账号");
       return;
     }
     sendingRef.current = true;
     setSending(true);
     try {
       const res = await api.sendMessage({
-        accountId: null,
+        accountId: fromAccount.id,
         kind,
         to: toList,
         cc: ccList,
@@ -310,13 +372,26 @@ export function ComposeModal({
       setError("请至少填写一个收件人");
       return;
     }
-    if (!account) {
-      setError("当前没有激活的账号");
+    if (!fromAccount) {
+      setError("当前没有可用的发件账号");
       return;
     }
     setPendingSend(5);
   };
 
+  /** 切换发件账号：仅当正文仍是原账号签名模板（或空）时同步替换签名，用户已编辑的正文不动 */
+  const changeFrom = (id: number) => {
+    if (composerBusy || saving) return;
+    const prev = fromAccount;
+    const next = accounts.find((a) => a.id === id) ?? null;
+    if (!next || next.id === prev?.id) return;
+    if (kind !== "forward") {
+      const prevSig = signatureFor(prev, globalSignature);
+      const nextSig = signatureFor(next, globalSignature);
+      setBody((cur) => (cur === prevSig || cur === "" ? nextSig : cur));
+    }
+    setFromId(next.id);
+  };
 
   if (!open) return null;
 
@@ -324,7 +399,7 @@ export function ComposeModal({
     <div
       className="modal-mask"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget && !composerBusy) onClose();
+        if (e.target === e.currentTarget) void requestClose();
       }}
     >
       <div className="modal wide">
@@ -333,7 +408,12 @@ export function ComposeModal({
             {KIND_TITLE[kind] ?? "写邮件"}
             {draftId != null && <span className="draft-pill">草稿</span>}
           </h3>
-          <button className="icon-btn" onClick={onClose} disabled={composerBusy} title="关闭">
+          <button
+            className="icon-btn"
+            onClick={() => void requestClose()}
+            disabled={composerBusy || saving}
+            title="关闭（未保存的修改会先存为草稿）"
+          >
             ✕
           </button>
         </div>
@@ -371,18 +451,29 @@ export function ComposeModal({
             </div>
           )}
           <div className="compose-from">
-            发件人：
-            <strong>
-              {account
-                ? account.displayName
-                  ? `${account.displayName} <${account.email}>`
-                  : account.email
-                : "—"}
-            </strong>
-            <span className="muted small">
-              （{account?.smtpHost || "未配置 SMTP"}:{account?.smtpPort || "-"}
-              {account?.demo ? " · 本地 mock SMTP" : ""}）
-            </span>
+            <label className="compose-from-label" htmlFor="compose-from-select">
+              发件人
+            </label>
+            <select
+              id="compose-from-select"
+              className="select-input from-select"
+              value={fromAccount?.id ?? ""}
+              onChange={(e) => changeFrom(Number(e.target.value))}
+              disabled={composerBusy || saving || accounts.length <= 1}
+              title={
+                accounts.length > 1
+                  ? "切换发件账号（邮件将保存到该账号的「已发送」）"
+                  : "在 设置 → 账号管理 可添加更多账号"
+              }
+            >
+              {accounts.length === 0 && <option value="">—</option>}
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {accountLabel(a)}
+                </option>
+              ))}
+            </select>
+            {fromAccount?.demo && <span className="muted small">演示账号（本地 mock SMTP）</span>}
           </div>
 
           <label className="field">
@@ -390,7 +481,7 @@ export function ComposeModal({
             <input
               value={to}
               onChange={(e) => setTo(e.target.value)}
-              placeholder="bob@example.com, Carol <carol@mail.org>"
+              placeholder="输入收件人邮箱地址"
               disabled={composerBusy}
             />
           </label>
@@ -400,7 +491,7 @@ export function ComposeModal({
             <input
               value={cc}
               onChange={(e) => setCc(e.target.value)}
-              placeholder="cc@example.com"
+              placeholder="输入抄送邮箱地址"
               disabled={composerBusy}
             />
           </label>
@@ -411,7 +502,7 @@ export function ComposeModal({
               <input
                 value={bcc}
                 onChange={(e) => setBcc(e.target.value)}
-                placeholder="bcc@example.com"
+                placeholder="输入密送邮箱地址"
                 disabled={composerBusy}
               />
             </label>
@@ -426,7 +517,7 @@ export function ComposeModal({
             <input
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
-              placeholder="主题"
+              placeholder="输入邮件主题"
               disabled={composerBusy}
             />
           </label>
@@ -513,7 +604,7 @@ export function ComposeModal({
               <button
                 type="button"
                 className="btn btn-sm"
-                onClick={saveDraft}
+                onClick={() => void saveDraft()}
                 disabled={composerBusy || saving}
                 title="保存到本地草稿箱，稍后可继续撰写"
               >
@@ -523,27 +614,32 @@ export function ComposeModal({
                 <button
                   type="button"
                   className="btn btn-sm btn-danger"
-                  onClick={discardDraft}
+                  onClick={() => void discardDraft()}
                   disabled={composerBusy || saving}
-                  title="删除此草稿"
+                  title="删除此草稿并关闭（不保留修改）"
                 >
                   删除草稿
                 </button>
               )}
             </div>
             <div className="compose-foot-right">
-              <button className="btn" onClick={onClose} disabled={composerBusy}>
+              <button
+                className="btn"
+                onClick={() => void requestClose()}
+                disabled={composerBusy || saving}
+                title="关闭（未保存的修改会先存为草稿）"
+              >
                 取消
               </button>
-              <button className="btn btn-primary" onClick={requestSend} disabled={composerBusy}>
+              <button className="btn btn-primary" onClick={requestSend} disabled={composerBusy || saving}>
                 {sending ? "发送中…" : pendingSend !== null ? "等待发送…" : "发送"}
               </button>
             </div>
           </div>
           <div className="modal-note">
-            {account?.demo
-              ? "演示账号：发送走本地 mock SMTP（127.0.0.1:2525，明文）。请先启动 tools/mock-smtp-server.py，否则会提示连接失败。草稿保存在本地 SQLite，发送成功后自动移除。"
-              : "发送成功后邮件保存到本地「已发送」并归入对应对话；草稿保存在本地 SQLite，发送成功后自动移除；凭据由 DPAPI 加密保存在本地。"}
+            {fromAccount?.demo
+              ? "演示账号：发送走本地 mock SMTP。请先启动 tools/mock-smtp-server.py，否则会提示连接失败。草稿保存在本地 SQLite，发送成功后自动移除。"
+              : "发送成功后邮件保存到本地「已发送」并归入对应对话；关闭撰写窗时未保存的修改会自动存为草稿；凭据由 DPAPI 加密保存在本地。"}
           </div>
         </div>
       </div>

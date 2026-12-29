@@ -57,7 +57,12 @@ export interface ThreadSummary {
   latest: number | null;
   earliest: number | null;
   messageCount: number;
+  /** 最新一封邮件的发件人显示名（无显示名时为地址） */
   latestFrom: string;
+  /** 最新一封邮件的发件人地址 */
+  latestFromAddress: string;
+  /** 最新一封是否由当前账号自己发出 */
+  latestFromIsMe: boolean;
   snippet: string;
   unreadCount: number;
   starred: boolean;
@@ -157,6 +162,8 @@ export interface SendInput {
 }
 
 export interface SendResult {
+  /** 实际使用的发件账号 id（ComposeModal 里可切换发件账号） */
+  accountId: number;
   savedId: number;
   threadId: number | null;
   messageId: string;
@@ -278,6 +285,8 @@ export interface SettingsView {
   translateEnabled: boolean;
   /** 翻译目标语言（当前仅 zh） */
   translateTargetLang: string;
+  /** 深色模式下对 HTML 正文进行「夜间柔化」（手动开启，默认关闭） */
+  htmlNightSoften: boolean;
   dataDir: string;
   dbPath: string;
   dbSizeBytes: number;
@@ -295,6 +304,7 @@ export interface SettingsPatch {
   remoteAllowSenders?: string[];
   translateEnabled?: boolean;
   translateTargetLang?: "zh";
+  htmlNightSoften?: boolean;
 }
 
 export interface DraftAttachment {

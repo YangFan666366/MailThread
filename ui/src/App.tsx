@@ -20,7 +20,7 @@ import { ComposeModal } from "./ComposeModal";
 import { ConversationView, type ReplyKind } from "./ConversationView";
 import { TraditionalView } from "./TraditionalView";
 import { SettingsModal } from "./SettingsModal";
-import { fmtListTime, hashColor, initialOf, senderInAllowlist } from "./util";
+import { avatarFor, displayNameFor, fmtListTime, hashColor, initialOf, parseFrom, senderInAllowlist } from "./util";
 
 type FolderKey = "INBOX" | "Sent" | "Drafts" | "Archive" | "Trash";
 type ViewMode = "conversation" | "traditional";
@@ -46,6 +46,7 @@ const EMPTY_COMPOSE = {
   prefill: null as ComposePrefill | null,
   replyTo: null as number | null,
   draft: null as DraftView | null,
+  initialBody: null as string | null,
 };
 
 export default function App() {
@@ -77,6 +78,9 @@ export default function App() {
   const lastThreadRef = useRef<number | null>(null);
   const toastTimer = useRef<number | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [sidebarHidden, setSidebarHidden] = useState(() => window.localStorage.getItem("maildesk.sidebar") === "0");
+  const [listHidden, setListHidden] = useState(() => window.localStorage.getItem("maildesk.list") === "0");
   /** 供后端同步事件回调读取最新界面状态 */
   const liveRef = useRef({ activeId: null as number | null, folder: "INBOX" as FolderKey, viewMode: "conversation" as ViewMode });
 
@@ -95,6 +99,13 @@ export default function App() {
     const theme = settings?.theme === "dark" ? "dark" : "light";
     document.documentElement.setAttribute("data-theme", theme);
   }, [settings?.theme]);
+
+  useEffect(() => {
+    window.localStorage.setItem("maildesk.sidebar", sidebarHidden ? "0" : "1");
+  }, [sidebarHidden]);
+  useEffect(() => {
+    window.localStorage.setItem("maildesk.list", listHidden ? "0" : "1");
+  }, [listHidden]);
 
   const reloadAccounts = useCallback(async (): Promise<AccountInfo[]> => {
     try {
@@ -423,14 +434,14 @@ export default function App() {
     }
   };
 
-  const openCompose = async (kind: "new" | ReplyKind, messageIndex?: number) => {
+  const openCompose = async (kind: "new" | ReplyKind, messageIndex?: number, initialBody: string | null = null) => {
     if (!activeAccount) {
       setModalOpen(true);
       return;
     }
     try {
       const prefill = await api.composePrepare(kind, messageIndex ?? null);
-      setCompose({ open: true, prefill, replyTo: messageIndex ?? null, draft: null });
+      setCompose({ open: true, prefill, replyTo: messageIndex ?? null, draft: null, initialBody });
     } catch (e) {
       setError(String(e));
     }
@@ -448,7 +459,7 @@ export default function App() {
           prefill = null;
         }
       }
-      setCompose({ open: true, prefill, replyTo: d.replyTo, draft: d });
+      setCompose({ open: true, prefill, replyTo: d.replyTo, draft: d, initialBody: null });
     } catch (e) {
       setError(String(e));
     }
@@ -479,8 +490,22 @@ export default function App() {
         res.cc.length ? "；抄送 " + res.cc.join(", ") : ""
       }`
     );
+    // 在撰写窗里切换了发件账号：发送成功后自动切到该账号，便于在「已发送」/对话里看到刚发的邮件
+    let switched = false;
+    if (res.accountId !== activeAccount?.id) {
+      try {
+        await api.switchAccount(res.accountId);
+        switched = true;
+      } catch (e) {
+        setError(String(e));
+      }
+    }
     await reloadAccounts();
     await loadDrafts();
+    if (switched) {
+      clearThreadSelection();
+      clearMsgSelection();
+    }
     if (viewMode === "traditional") {
       if (folder !== "Drafts") await loadMessages(folder);
       if (folder !== "Drafts") await selectMessage(res.savedId);
@@ -488,6 +513,50 @@ export default function App() {
       await loadThreads(folder);
       if (res.threadId != null) await selectThread(res.threadId);
     }
+  };
+
+  /** 就地回复：撤销窗口结束后真正发送（后端自动补收件人/主题/引用） */
+  const quickReply = async (replyTo: number, body: string, draftId: number | null) => {
+    const res = await api.sendMessage({
+      accountId: null,
+      kind: "reply",
+      to: [],
+      cc: [],
+      bcc: [],
+      subject: "",
+      body,
+      replyTo,
+      attachments: [],
+      draftId,
+    });
+    showToast(`回复已发送${res.subject ? "：" + res.subject : ""}`);
+    await reloadAccounts();
+    await loadDrafts();
+    if (viewMode === "traditional") {
+      if (folder !== "Drafts") await loadMessages(folder);
+    } else {
+      await loadThreads(folder);
+      const tid = res.threadId ?? detail?.id ?? null;
+      if (tid != null) await selectThread(tid);
+    }
+  };
+
+  /** 就地回复「展开完整编辑器」：删除临时草稿并把已输入正文带进撰写弹窗 */
+  const expandReply = async (replyTo: number, body: string, draftId: number | null) => {
+    if (!activeAccount) {
+      setModalOpen(true);
+      return;
+    }
+    const prefill = await api.composePrepare("reply", replyTo);
+    if (draftId != null) {
+      try {
+        await api.deleteDraft(draftId);
+        await loadDrafts();
+      } catch {
+        // 删除临时草稿失败不阻断展开编辑器
+      }
+    }
+    setCompose({ open: true, prefill, replyTo, draft: null, initialBody: body });
   };
 
   // ---------------- 对话视图操作 ----------------
@@ -632,6 +701,14 @@ export default function App() {
 
   const folderLabel = FOLDERS.find((f) => f.key === folder)?.label ?? folder;
   const showDraftsPane = folder === "Drafts" && !searchingNow;
+  const msgAvatar = (m: MessageSummary) =>
+    m.isMe
+      ? { initial: "我", color: hashColor(m.fromAddress || "我") }
+      : avatarFor(m.fromName, m.fromAddress || m.subject);
+  const searchAvatar = (h: SearchHit) => {
+    const pf = parseFrom(h.from || "");
+    return avatarFor(pf.name || null, pf.address || h.subject || "?");
+  };
 
   const renderMiddle = () => {
     if (searchingNow) {
@@ -654,8 +731,8 @@ export default function App() {
                   className={`thread-item search-item ${selectedMsgId === h.messageId || selectedThreadId === h.threadId ? "active" : ""}`}
                   onClick={() => openSearchHit(h)}
                 >
-                  <span className="avatar" style={{ background: hashColor(h.from || h.subject) }}>
-                    {initialOf(h.from || h.subject || "?")}
+                  <span className="avatar" style={{ background: searchAvatar(h).color }}>
+                    {searchAvatar(h).initial}
                   </span>
                   <div className="thread-main">
                     <div className="thread-row1">
@@ -741,7 +818,7 @@ export default function App() {
             <span className="col-head-right">
               {folder === "INBOX" && activeAccount && !activeAccount.demo && (
                 <button
-                  className="btn btn-sm"
+                  className="btn btn-sm btn-outline"
                   onClick={() => void loadOlder()}
                   disabled={loadingOlder}
                   title="向服务器再取更早的 30 封邮件（不影响增量同步水位）"
@@ -767,16 +844,13 @@ export default function App() {
                   className={`thread-item msg-item ${selectedMsgId === m.id ? "active" : ""} ${m.isRead ? "" : "is-unread"}`}
                   onClick={() => selectMessage(m.id)}
                 >
-                  <span
-                    className="avatar"
-                    style={{ background: hashColor(m.isMe ? "我" : m.fromAddress || m.subject) }}
-                  >
-                    {initialOf(m.isMe ? "我" : m.fromAddress || m.subject)}
+                  <span className="avatar" style={{ background: msgAvatar(m).color }}>
+                    {msgAvatar(m).initial}
                   </span>
                   <div className="thread-main">
                     <div className="thread-row1">
-                      <span className="thread-subject">
-                        {m.isMe ? "我" : m.fromName?.trim() || m.fromAddress || "（未知发件人）"}
+                      <span className="thread-sender">
+                        {m.isMe ? "我" : displayNameFor(m.fromName, m.fromAddress).label}
                       </span>
                       <span className="thread-time">{fmtListTime(m.dateTimestamp)}</span>
                     </div>
@@ -818,7 +892,7 @@ export default function App() {
           <span className="col-head-right">
             {folder === "INBOX" && activeAccount && !activeAccount.demo && (
               <button
-                className="btn btn-sm"
+                className="btn btn-sm btn-outline"
                 onClick={() => void loadOlder()}
                 disabled={loadingOlder}
                 title="向服务器再取更早的 30 封邮件（不影响增量同步水位）"
@@ -848,53 +922,53 @@ export default function App() {
           </div>
         ) : (
           <ul className="thread-list">
-            {threads.map((t) => (
-              <li
-                key={t.id}
-                className={`thread-item ${selectedThreadId === t.id ? "active" : ""} ${selectedIds.has(t.id) ? "selected" : ""}`}
-                onClick={() => selectThread(t.id)}
-              >
-                {folder === "INBOX" && (
-                  <input
-                    type="checkbox"
-                    className="thread-check"
-                    checked={selectedIds.has(t.id)}
-                    onClick={(e) => e.stopPropagation()}
-                    onChange={(e) => toggleSelect(t.id, e.target.checked)}
-                    aria-label="选择对话"
-                  />
-                )}
-                <span
-                  className="avatar"
-                  style={{ background: hashColor(t.participants[0] ?? t.subject) }}
+            {threads.map((t) => {
+              const av = avatarFor(t.latestFrom, t.latestFromAddress);
+              const myEmail = (activeAccount?.email ?? "").toLowerCase();
+              const peer = t.participants.find((p) => p.toLowerCase() !== myEmail);
+              const peerName = peer ? displayNameFor(null, peer).label : "";
+              const senderLine = t.latestFromIsMe ? (peerName ? `我 → ${peerName}` : "我") : av.label;
+              return (
+                <li
+                  key={t.id}
+                  className={`thread-item ${selectedThreadId === t.id ? "active" : ""} ${selectedIds.has(t.id) ? "selected" : ""}`}
+                  onClick={() => selectThread(t.id)}
                 >
-                  {initialOf(t.participants[0] ?? t.subject)}
-                </span>
-                <div className="thread-main">
-                  <div className="thread-row1">
-                    <span className={`thread-subject ${t.unreadCount > 0 ? "unread-strong" : ""}`}>
-                      {t.subject || "(无主题)"}
-                    </span>
-                    <span className="thread-time">{fmtListTime(t.latest)}</span>
+                  {folder === "INBOX" && (
+                    <input
+                      type="checkbox"
+                      className="thread-check"
+                      checked={selectedIds.has(t.id)}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={(e) => toggleSelect(t.id, e.target.checked)}
+                      aria-label="选择对话"
+                    />
+                  )}
+                  <span className="avatar" style={{ background: av.color }}>
+                    {av.initial}
+                  </span>
+                  <div className="thread-main">
+                    <div className="thread-row1">
+                      <span className={`thread-sender ${t.unreadCount > 0 ? "unread-strong" : ""}`}>
+                        {senderLine}
+                      </span>
+                      <span className="thread-time">{fmtListTime(t.latest)}</span>
+                    </div>
+                    <div className="thread-row2">
+                      <span className={`thread-subject ${t.unreadCount > 0 ? "unread-strong" : ""}`}>
+                        {t.subject || "(无主题)"}
+                      </span>
+                    </div>
+                    <div className="thread-row3">
+                      <span className="thread-snippet">{t.snippet || "（无正文摘要）"}</span>
+                      {t.messageCount > 1 && <span className="thread-count">{t.messageCount} 封</span>}
+                      {t.starred && <span className="star">★</span>}
+                      {t.unreadCount > 0 && <span className="unread">{t.unreadCount}</span>}
+                    </div>
                   </div>
-                  <div className="thread-row2">
-                    <span className="thread-snippet">{t.snippet || "（无正文摘要）"}</span>
-                    {t.messageCount > 0 && <span className="count-badge">{t.messageCount}</span>}
-                  </div>
-                  <div className="thread-row3">
-                    <span className="thread-participants">
-                      {t.participants
-                        .slice(0, 3)
-                        .map((p) => p.split("@")[0])
-                        .join(" · ")}
-                      {t.participants.length > 3 ? " …" : ""}
-                    </span>
-                    {t.starred && <span className="star">★</span>}
-                    {t.unreadCount > 0 && <span className="unread">{t.unreadCount}</span>}
-                  </div>
-                </div>
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
@@ -953,6 +1027,7 @@ export default function App() {
           onTrash={trashMsg}
           onOpenThread={openThreadFromTraditional}
           translateEnabled={settings?.translateEnabled ?? false}
+          nightSoften={settings?.theme === "dark" && !!settings?.htmlNightSoften}
         />
       );
     }
@@ -960,6 +1035,8 @@ export default function App() {
       <ConversationView
         detail={detail}
         onReply={(kind, msg) => openCompose(kind, msg.index)}
+        onQuickReply={quickReply}
+        onExpandReply={expandReply}
         onToggleStar={toggleStar}
         onArchive={archiveThread}
         onTrash={trashThread}
@@ -968,6 +1045,9 @@ export default function App() {
         remoteAllowSenders={settings?.remoteAllowSenders ?? []}
         onAllowSender={allowSenderRemote}
         translateEnabled={settings?.translateEnabled ?? false}
+        nightSoften={settings?.theme === "dark" && !!settings?.htmlNightSoften}
+        accountEmail={activeAccount?.email ?? null}
+        onDraftChanged={() => void loadDrafts()}
       />
     );
   };
@@ -1058,10 +1138,32 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <div className="brand">
-          <span className="brand-mark">✉</span>
-          <span className="brand-name">对话式邮箱</span>
-          <span className="stage-pill">0.3.0 测试版</span>
+        <div className="topbar-left">
+          <div className="brand">
+            <span className="brand-mark">✉</span>
+            <span className="brand-name">对话式邮箱</span>
+            <span className="stage-pill">0.4.0 测试版</span>
+          </div>
+          <div className="layout-toggles" role="group" aria-label="面板显示">
+            <button
+              type="button"
+              className={`btn btn-sm toggle-btn ${!sidebarHidden ? "active" : ""}`}
+              onClick={() => setSidebarHidden((v) => !v)}
+              title={sidebarHidden ? "显示左侧栏" : "隐藏左侧栏（给阅读区更多宽度）"}
+              aria-pressed={!sidebarHidden}
+            >
+              侧栏
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm toggle-btn ${!listHidden ? "active" : ""}`}
+              onClick={() => setListHidden((v) => !v)}
+              title={listHidden ? "显示会话列表" : "隐藏会话列表（给阅读区更多宽度）"}
+              aria-pressed={!listHidden}
+            >
+              列表
+            </button>
+          </div>
         </div>
         <div className="topbar-actions">
           <div className="seg" title="对话视图 ↔ 传统视图（共享同一份本地数据）">
@@ -1087,8 +1189,61 @@ export default function App() {
         </div>
       </header>
 
-      <div className="main">
+      <div className={`main ${sidebarHidden ? "no-side" : ""} ${listHidden ? "no-list" : ""}`}>
         <aside className="sidebar">
+          <div className="side-section search-section">
+            <div className="search-box">
+              <span className="search-ico" aria-hidden="true">⌕</span>
+              <input
+                ref={searchInputRef}
+                className="search-input"
+                placeholder="搜索邮件"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                aria-label="搜索邮件"
+              />
+              {search && (
+                <button
+                  type="button"
+                  className="icon-btn search-clear"
+                  onClick={() => {
+                    setSearch("");
+                    searchInputRef.current?.focus();
+                  }}
+                  title="清空搜索（退出搜索）"
+                  aria-label="清空搜索"
+                >
+                  ×
+                </button>
+              )}
+              <button
+                type="button"
+                className={`icon-btn search-help-btn ${helpOpen ? "active" : ""}`}
+                onClick={() => setHelpOpen((v) => !v)}
+                title="搜索语法与快捷键"
+                aria-label="搜索语法与快捷键"
+                aria-expanded={helpOpen}
+              >
+                ?
+              </button>
+            </div>
+            {helpOpen && (
+              <div className="search-help" role="note">
+                <div className="search-help-title">搜索语法</div>
+                <div className="search-help-row">
+                  <code>from:</code> 发件人 · <code>subject:</code> 主题 · <code>has:attachment</code> 带附件
+                </div>
+                <div className="search-help-row">
+                  <code>is:unread</code> · <code>is:read</code> · <code>is:starred</code> · <code>before:2026-12-31</code> · <code>after:…</code>
+                </div>
+                <div className="search-help-row">引号短语整体匹配，如 <code>"Q1 budget"</code></div>
+                <div className="search-help-title">快捷键</div>
+                <div className="search-help-row">
+                  <code>j</code>/<code>k</code> 切换 · <code>r</code> 回复 · <code>s</code> 星标 · <code>a</code> 归档 · <code>u</code> 未读 · <code>/</code> 搜索
+                </div>
+              </div>
+            )}
+          </div>
           <div className="side-section">
             <div className="side-title">账号</div>
             {accounts.length === 0 && <div className="hint">还没有账号</div>}
@@ -1156,23 +1311,6 @@ export default function App() {
             </ul>
           </div>
 
-          <div className="side-section">
-            <div className="side-title">搜索</div>
-            <input
-              ref={searchInputRef}
-              className="search-input"
-              placeholder="搜索或 from: subject: has:attachment is:unread"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <div className="hint">
-              本地全文搜索（FTS5）。高级：from: subject: has:attachment is:unread is:starred
-              before:2026-12-31
-            </div>
-            <div className="hint shortcuts-hint">
-              快捷键：j / k 切换邮件 · r 回复 · s 星标 · a 归档 · u 未读 · / 搜索
-            </div>
-          </div>
         </aside>
 
         {renderMiddle()}
@@ -1193,17 +1331,13 @@ export default function App() {
         prefill={compose.prefill}
         replyTo={compose.replyTo}
         draft={compose.draft}
-        signature={
-          activeAccount?.signature?.trim()
-            ? activeAccount.signature
-            : settings?.signature ?? ""
-        }
-        account={activeAccount}
+        accounts={accounts}
+        activeAccount={activeAccount}
+        globalSignature={settings?.signature ?? ""}
+        initialBody={compose.initialBody}
         onClose={closeCompose}
         onSent={onSent}
-        onDraftChanged={() => {
-          if (folder === "Drafts") loadDrafts();
-        }}
+        onDraftChanged={() => void loadDrafts()}
       />
       <SettingsModal
         open={settingsOpen}

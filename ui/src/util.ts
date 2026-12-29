@@ -112,3 +112,64 @@ export function senderWarning(fromName: string | null | undefined, fromAddress: 
   if (!actual || inName === actual) return null;
   return `显示名中包含另一个邮箱地址 ${m[0]}，实际发件地址为 ${fromAddress}，请谨慎核实后再回复或点击链接。`;
 }
+
+const NOREPLY_LOCAL = /^(no[-_.]?reply|do[-_.]?not[-_.]?reply|donotreply|mailer[-_.]?daemon|bounces?|notifications?|notify|auto[-_.]?reply|postmaster)([+._-].*)?$/i;
+const DOMAIN_PREFIX = /^(www|mail|email|e|m|smtp|mx|reply|no-reply)\./i;
+
+/**
+ * 发件人展示名（会话卡片 / 头像用）：
+ * - 有正常显示名（不是 noreply 类占位、也不是地址本身）→ 用显示名；
+ * - 显示名缺失或是 noreply / no-reply 之类 → 回退为域名主体（如 github.com），避免满屏 "noreply"；
+ * - 其余 → 地址本地部（首字母大写、分隔符转空格）。
+ * key 始终优先用完整邮箱地址，作为头像配色哈希，避免不同地址同名同色。
+ */
+export function displayNameFor(
+  name: string | null | undefined,
+  address: string | null | undefined
+): { label: string; key: string } {
+  const n = (name ?? "").trim();
+  const addr = (address ?? "").trim().toLowerCase();
+  if (!addr) return { label: n || "未知发件人", key: n || "?" };
+  const at = addr.lastIndexOf("@");
+  const local = at >= 0 ? addr.slice(0, at) : addr;
+  const domain = at >= 0 ? addr.slice(at + 1) : "";
+  const nLower = n.toLowerCase();
+  const placeholder =
+    !n ||
+    NOREPLY_LOCAL.test(n) ||
+    nLower === local ||
+    nLower === addr ||
+    (!!domain && nLower === domain);
+  if (!placeholder) return { label: n, key: addr };
+  if (NOREPLY_LOCAL.test(local) && domain) {
+    const host = domain.replace(DOMAIN_PREFIX, "");
+    return { label: host, key: addr };
+  }
+  return { label: local ? prettyNameOf(addr) : domain || "未知发件人", key: addr };
+}
+
+/** 头像：首字按展示名生成，配色按发件地址哈希。 */
+export function avatarFor(
+  name: string | null | undefined,
+  address: string | null | undefined
+): { label: string; initial: string; color: string } {
+  const { label, key } = displayNameFor(name, address);
+  return { label, initial: initialOf(label), color: hashColor(key) };
+}
+
+/** 夜间柔化：仅在开关开启且深色主题下向文档注入样式；html 反色 + 图片/视频二次反色保持原色。 */
+export function applyNightSoften(doc: string, on: boolean): string {
+  if (!on) return doc;
+  const css =
+    "<style>html{background:#12151c !important}body{filter:invert(1) hue-rotate(180deg);background:#fff}img,video,picture,canvas{filter:invert(1) hue-rotate(180deg)}</style>";
+  const i = doc.indexOf("</head>");
+  return i >= 0 ? doc.slice(0, i) + css + doc.slice(i) : css + doc;
+}
+
+/** 解析 "显示名 <地址>" / "地址" 形式的发件人字符串。 */
+export function parseFrom(s: string): { name: string; address: string } {
+  const t = (s ?? "").trim();
+  const m = t.match(/^(.*?)\s*<([^<>]+)>$/);
+  if (m) return { name: m[1].replace(/^["']|["']$/g, "").trim(), address: m[2].trim() };
+  return { name: "", address: t };
+}

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { MessageDetail } from "./types";
 import { AttachmentCard } from "./AttachmentCard";
-import { fmtFullTime, hashColor, initialOf, prettyNameOf, senderWarning } from "./util";
+import { applyNightSoften, avatarFor, fmtFullTime, hashColor, senderWarning } from "./util";
 import type { ReplyKind } from "./ConversationView";
 import { useMessageTranslation } from "./useTranslation";
 import { TranslationPanel } from "./TranslationPanel";
@@ -28,7 +28,12 @@ interface Props {
   onOpenThread: (threadId: number) => void;
   /** 是否显示本地离线翻译按钮 */
   translateEnabled: boolean;
+  /** 深色模式 + 手动开启「夜间柔化」时为 true */
+  nightSoften: boolean;
 }
+
+const SECURITY_NOTE =
+  "HTML 正文经白名单清洗（去除脚本与危险链接），在无同源权限的沙箱 iframe 中渲染；远程图片默认不加载。";
 
 /**
  * 传统视图：阅读 pane（标准邮件阅读体验）。
@@ -47,6 +52,7 @@ export function TraditionalView({
   onTrash,
   onOpenThread,
   translateEnabled,
+  nightSoften,
 }: Props) {
   const [htmlMode, setHtmlMode] = useState(true);
   const [loadRemote, setLoadRemote] = useState(defaultAllowRemote);
@@ -72,11 +78,16 @@ export function TraditionalView({
     );
   }
 
-  const who = detail.fromName?.trim() || prettyNameOf(detail.fromAddress);
+  const who = detail.isMe ? "我" : avatarFor(detail.fromName, detail.fromAddress).label;
+  const fromAv = detail.isMe
+    ? { initial: "我", color: hashColor(detail.fromAddress || "我") }
+    : avatarFor(detail.fromName, detail.fromAddress);
   const fromDisplay = detail.fromDisplay || detail.fromAddress;
   const folderLabel = FOLDER_LABEL[detail.folder];
   const hasHtml = !!detail.htmlBlocked;
-  const frameDoc = loadRemote ? detail.htmlRemote ?? detail.htmlBlocked : detail.htmlBlocked;
+  const hasRemoteImages = hasHtml && (detail.htmlBlocked ?? "").includes('class="remote-img-blocked"');
+  const baseDoc = loadRemote ? detail.htmlRemote ?? detail.htmlBlocked : detail.htmlBlocked;
+  const frameDoc = baseDoc ? applyNightSoften(baseDoc, nightSoften) : "";
   const spoofWarn = detail.isMe ? null : senderWarning(detail.fromName, detail.fromAddress);
   const visibleAtts = detail.attachments.filter(
     (a) => !(a.isInline && a.contentId && a.contentType.toLowerCase().startsWith("image/"))
@@ -88,8 +99,8 @@ export function TraditionalView({
         <div className="conv-head-main">
           <h2 className="conv-subject">{detail.subject || "(无主题)"}</h2>
           <div className="conv-meta">
-            <span className={`avatar xs`} style={{ background: hashColor(detail.fromAddress) }}>
-              {initialOf(detail.fromAddress)}
+            <span className="avatar xs" style={{ background: fromAv.color }}>
+              {fromAv.initial}
             </span>
             <span>{detail.isMe ? "我" : who}</span>
             <span className="dot">·</span>
@@ -181,9 +192,11 @@ export function TraditionalView({
           <span>{fmtFullTime(detail.dateTimestamp, detail.date)}</span>
           <span>文件夹</span>
           <span>{folderLabel ?? detail.folder}</span>
-          <span>Message-ID</span>
-          <span className="mono">{detail.messageId ?? "—"}</span>
         </div>
+        <details className="tech-details">
+          <summary>技术信息（Message-ID）</summary>
+          <span className="mono">{detail.messageId ?? "—"}</span>
+        </details>
 
         <div className="read-toolbar">
           <div className="seg seg-sm">
@@ -204,26 +217,23 @@ export function TraditionalView({
               纯文本
             </button>
           </div>
-          {hasHtml && htmlMode && (
+          {hasHtml && htmlMode && hasRemoteImages && (
             <div className="remote-bar">
+              <span className="remote-state">
+                远程图片：{loadRemote ? "已加载" : "未加载"}
+              </span>
               {loadRemote ? (
-                <>
-                  <span className="remote-state allowed">
-                    {defaultAllowRemote ? "远程图片：已允许" : "远程图片：已允许（仅此邮件）"}
-                  </span>
-                  <button className="link-btn" onClick={() => setLoadRemote(false)}>
-                    恢复阻止
-                  </button>
-                </>
+                <button className="link-btn subtle" onClick={() => setLoadRemote(false)}>
+                  恢复阻止
+                </button>
               ) : (
                 <>
-                  <span className="remote-state">远程图片：已阻止</span>
                   <button className="link-btn" onClick={() => setLoadRemote(true)}>
                     加载远程图片
                   </button>
                   {!detail.isMe && detail.fromAddress && (
                     <button
-                      className="link-btn"
+                      className="link-btn subtle"
                       title="把此发件人加入白名单：以后来自该发件人的邮件自动允许远程图片（可在设置中移除）"
                       onClick={() => {
                         onAllowSender(detail.fromAddress);
@@ -237,6 +247,11 @@ export function TraditionalView({
               )}
             </div>
           )}
+          {hasHtml && (
+            <span className="tip-icon" title={SECURITY_NOTE} aria-label={SECURITY_NOTE} tabIndex={0}>
+              ⓘ
+            </span>
+          )}
           {detail.hasQuoted && !htmlMode && (
             <span className="muted small">（纯文本含被引用的历史内容；对话视图已自动折叠）</span>
           )}
@@ -248,16 +263,12 @@ export function TraditionalView({
         {tr.info && tr.mode === "translation" ? null : htmlMode && hasHtml ? (
           <>
             <iframe
-              className="mail-html-frame"
+              className={`mail-html-frame ${nightSoften ? "night-soften" : ""}`}
               title={`邮件正文 ${detail.id}`}
-              sandbox="allow-popups allow-popups-to-escape-sandbox"
+              sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
               referrerPolicy="no-referrer"
-              srcDoc={frameDoc ?? ""}
+              srcDoc={frameDoc}
             />
-            <div className="read-hint">
-              HTML 正文已经白名单清洗（去除脚本 / 事件处理器 / 危险链接），在禁用脚本的沙箱 iframe
-              中渲染；远程图片默认不加载。
-            </div>
           </>
         ) : (
           <pre className="read-plain">{detail.bodyText || "（无正文）"}</pre>

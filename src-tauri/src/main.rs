@@ -147,6 +147,8 @@ struct ThreadSummary {
     earliest: Option<i64>,
     message_count: usize,
     latest_from: String,
+    latest_from_address: String,
+    latest_from_is_me: bool,
     snippet: String,
     unread_count: usize,
     starred: bool,
@@ -273,6 +275,7 @@ struct SendInput {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SendResult {
+    account_id: i64,
     saved_id: i64,
     thread_id: Option<i64>,
     message_id: String,
@@ -386,6 +389,8 @@ struct SettingsUpdate {
     translate_enabled: Option<bool>,
     /// 翻译目标语言（当前仅 "zh"）
     translate_target_lang: Option<String>,
+    /// 深色模式下对 HTML 正文进行「夜间柔化」（手动开启，默认关闭）
+    html_night_soften: Option<bool>,
 }
 
 #[derive(Serialize, Debug)]
@@ -398,6 +403,7 @@ struct SettingsView {
     remote_allow_senders: Vec<String>,
     translate_enabled: bool,
     translate_target_lang: String,
+    html_night_soften: bool,
     data_dir: String,
     db_path: String,
     db_size_bytes: u64,
@@ -864,6 +870,13 @@ fn thread_summaries(
     folder: &str,
 ) -> Result<Vec<ThreadSummary>, String> {
     let rows = st.store.threads(account_id).map_err(|e| e.to_string())?;
+    let me_email = st
+        .store
+        .account(account_id)
+        .ok()
+        .flatten()
+        .map(|a| a.email.to_lowercase())
+        .unwrap_or_default();
     let mut out = Vec::new();
     for t in rows {
         if !t.folders.iter().any(|f| f == folder) {
@@ -893,6 +906,18 @@ fn thread_summaries(
                 _ => a.address.clone(),
             })
             .unwrap_or_default();
+        let latest_from_address = last
+            .msg
+            .from
+            .first()
+            .map(|a| a.address.clone())
+            .unwrap_or_default();
+        let latest_from_is_me = !latest_from_address.is_empty()
+            && last
+                .msg
+                .from
+                .iter()
+                .any(|a| a.address.eq_ignore_ascii_case(&me_email));
         out.push(ThreadSummary {
             id: t.id,
             subject: t.subject,
@@ -901,6 +926,8 @@ fn thread_summaries(
             earliest: t.earliest,
             message_count: t.total_count,
             latest_from,
+            latest_from_address,
+            latest_from_is_me,
             snippet,
             unread_count: t.unread_count,
             starred: t.starred,
@@ -2952,6 +2979,7 @@ fn settings_view(st: &AppState) -> Result<SettingsView, String> {
         Some("zh") | None => "zh".to_string(),
         Some(v) => v.to_string(),
     };
+    let html_night_soften = get("html_night_soften").as_deref() == Some("1");
     let root = st.store.root().to_path_buf();
     let db_path = root.join("mail.db");
     let db_size_bytes = std::fs::metadata(&db_path).map(|m| m.len()).unwrap_or(0);
@@ -2963,6 +2991,7 @@ fn settings_view(st: &AppState) -> Result<SettingsView, String> {
         remote_allow_senders,
         translate_enabled,
         translate_target_lang,
+        html_night_soften,
         data_dir: root.display().to_string(),
         db_path: db_path.display().to_string(),
         db_size_bytes,
@@ -3061,6 +3090,11 @@ fn apply_settings_update(st: &AppState, upd: &SettingsUpdate) -> Result<Settings
         }
         st.store
             .set_setting("translate_target_lang", lang)
+            .map_err(|e| e.to_string())?;
+    }
+    if let Some(v) = upd.html_night_soften {
+        st.store
+            .set_setting("html_night_soften", if v { "1" } else { "0" })
             .map_err(|e| e.to_string())?;
     }
     log_line("INFO", "设置已更新");
@@ -4030,6 +4064,7 @@ async fn send_message(
         let _ = st.store.delete_draft(did);
     }
     Ok(SendResult {
+        account_id,
         saved_id,
         thread_id,
         message_id: sent.message_id,
@@ -5385,6 +5420,7 @@ mod tests {
                 remote_allow_senders: Some(vec!["Boss@Example.com".into(), "@trusted.org".into(), "Boss@example.com".into()]),
                 translate_enabled: Some(true),
                 translate_target_lang: Some("zh".into()),
+                html_night_soften: Some(true),
             },
         )
         .unwrap();
@@ -5399,6 +5435,7 @@ mod tests {
         );
         assert!(v.translate_enabled, "翻译开关应保存为开启");
         assert_eq!(v.translate_target_lang, "zh");
+        assert!(v.html_night_soften, "夜间柔化开关应保存为开启");
 
         // 部分更新保留其它键
         let v = apply_settings_update(
@@ -5411,6 +5448,7 @@ mod tests {
                 remote_allow_senders: None,
                 translate_enabled: None,
                 translate_target_lang: None,
+                html_night_soften: None,
             },
         )
         .unwrap();
@@ -5418,6 +5456,7 @@ mod tests {
         assert_eq!(v.remote_images, "allow");
         assert_eq!(v.sync_interval_min, 0);
         assert!(v.translate_enabled, "部分更新不应重置翻译开关");
+        assert!(v.html_night_soften, "部分更新不应重置夜间柔化开关");
 
         // 非法值拒绝
         let bad = |p: SettingsUpdate| apply_settings_update(&st, &p).unwrap_err();
@@ -5624,7 +5663,9 @@ mod tests {
         let b = blocked_doc.unwrap();
         let r = remote_doc.unwrap();
         assert!(b.contains("Hello <b>world</b>"));
-        assert!(!b.contains("<script"));
+        // 仅保留文档末尾注入的固定高度上报脚本（按 CSP 哈希放行）；邮件里的脚本已被剥离
+        assert_eq!(b.matches("<script>").count(), 1, "{b}");
+        assert!(b.contains(sanitize::FRAME_SCRIPT));
         assert!(!b.contains("__pwned"));
         assert!(!b.contains("javascript:"));
         assert!(!b.contains("tracker.example"));
@@ -5641,7 +5682,11 @@ mod tests {
         assert!(r.contains("tracker.example/pixel.gif"));
         assert!(r.contains("referrerpolicy=\"no-referrer\""));
         assert!(r.contains("img-src data: https: http:"));
-        assert!(!r.contains("<script"));
+        assert!(!r.contains("__pwned"));
+        assert_eq!(r.matches("<script>").count(), 1, "{r}");
+        assert!(!r.contains("script-src 'none'"));
+        // 允许远程图片时仍只放行固定脚本哈希
+        assert!(r.contains(&format!("script-src '{}'", sanitize::frame_script_sha256())));
         // 允许远程图片时 CSS 背景图保留
         assert!(r.contains(".c{color:#123456;background:url(https://tracker.example/bg.png)}"), "{r}");
         assert!(html_documents(None).0.is_none());

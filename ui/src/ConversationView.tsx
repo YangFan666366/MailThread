@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { api } from "./api";
 import type { MessageView, ThreadDetail } from "./types";
 import { AttachmentCard } from "./AttachmentCard";
-import { fmtFullTime, hashColor, initialOf, prettyNameOf, senderInAllowlist, senderWarning } from "./util";
+import { applyNightSoften, avatarFor, fmtFullTime, hashColor, senderInAllowlist, senderWarning } from "./util";
 import { useMessageTranslation } from "./useTranslation";
 import { TranslationPanel } from "./TranslationPanel";
 
@@ -15,6 +16,12 @@ const FOLDER_LABEL: Record<string, string> = {
   Drafts: "草稿",
 };
 
+const FRAME_MIN_H = 120;
+const FRAME_MAX_H = 520;
+const FRAME_FALLBACK_H = 240;
+const SECURITY_NOTE =
+  "HTML 正文经白名单清洗（去除脚本与危险链接），在无同源权限的沙箱 iframe 中渲染；远程图片默认不加载。";
+
 function MessageBubble({
   threadId,
   msg,
@@ -23,6 +30,10 @@ function MessageBubble({
   remoteAllowSenders,
   onAllowSender,
   translateEnabled,
+  nightSoften,
+  htmlMode,
+  onHtmlModeChange,
+  onShowOriginalChange,
 }: {
   threadId: number;
   msg: MessageView;
@@ -31,22 +42,46 @@ function MessageBubble({
   remoteAllowSenders: string[];
   onAllowSender: (address: string) => void;
   translateEnabled: boolean;
+  nightSoften: boolean;
+  htmlMode: boolean;
+  onHtmlModeChange: (index: number, showHtml: boolean) => void;
+  onShowOriginalChange: (index: number, showingOriginal: boolean) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const tr = useMessageTranslation(msg.index, translateEnabled);
   const hasHtml = !!msg.htmlBlocked;
   const defaultAllowRemote =
     remoteImages === "allow" || senderInAllowlist(msg.fromAddress, remoteAllowSenders);
-  const [htmlMode, setHtmlMode] = useState(hasHtml);
   const [loadRemote, setLoadRemote] = useState(defaultAllowRemote);
   const [fullOpen, setFullOpen] = useState(false);
+  const [frameH, setFrameH] = useState(FRAME_FALLBACK_H);
+  const frameRef = useRef<HTMLIFrameElement | null>(null);
   useEffect(() => {
-    setHtmlMode(!!msg.htmlBlocked);
     setFullOpen(false);
-  }, [msg.index, msg.htmlBlocked]);
+    setExpanded(false);
+  }, [msg.index]);
   useEffect(() => {
     setLoadRemote(defaultAllowRemote);
   }, [msg.index, defaultAllowRemote]);
+  useEffect(() => {
+    setFrameH(FRAME_FALLBACK_H);
+  }, [msg.index, loadRemote]);
+
+  // 接收气泡 iframe 内固定脚本上报的内容高度：核对来源 + 数值，再夹取到 [120, 520]px
+  useEffect(() => {
+    if (!hasHtml) return;
+    const onMsg = (e: MessageEvent) => {
+      const d = e.data as { source?: string; type?: string; height?: unknown } | null;
+      if (!d || typeof d !== "object" || d.source !== "mailthread-frame" || d.type !== "height") return;
+      if (!frameRef.current || e.source !== frameRef.current.contentWindow) return;
+      const h = Number(d.height);
+      if (!Number.isFinite(h)) return;
+      setFrameH(Math.min(FRAME_MAX_H, Math.max(FRAME_MIN_H, Math.ceil(h) + 3)));
+    };
+    window.addEventListener("message", onMsg);
+    return () => window.removeEventListener("message", onMsg);
+  }, [hasHtml]);
+
   useEffect(() => {
     if (!fullOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -60,10 +95,11 @@ function MessageBubble({
       document.body.style.overflow = prevOverflow;
     };
   }, [fullOpen]);
+
   const fromDisplay = msg.fromName?.trim()
     ? `${msg.fromName} <${msg.fromAddress}>`
     : msg.fromAddress;
-  const who = msg.fromName?.trim() || prettyNameOf(msg.fromAddress);
+  const who = msg.isMe ? "我" : avatarFor(msg.fromName, msg.fromAddress).label;
   const folderTag = FOLDER_LABEL[msg.folder];
   const showHtml = hasHtml && htmlMode;
   const showOriginal = !tr.info || tr.mode !== "translation";
@@ -72,95 +108,106 @@ function MessageBubble({
   const visibleAtts = msg.attachments.filter(
     (a) => !(a.isInline && a.contentId && a.contentType.toLowerCase().startsWith("image/"))
   );
-  const frameDoc = loadRemote ? msg.htmlRemote ?? msg.htmlBlocked : msg.htmlBlocked;
+  // 只有邮件确实含远程图片（被阻止模式中的占位标记）时才显示远程图片控制行
+  const hasRemoteImages = hasHtml && (msg.htmlBlocked ?? "").includes('class="remote-img-blocked"');
+  const baseDoc = loadRemote ? msg.htmlRemote ?? msg.htmlBlocked : msg.htmlBlocked;
+  const frameDoc = baseDoc ? applyNightSoften(baseDoc, nightSoften) : "";
+  const bubbleAvatar = msg.isMe
+    ? { initial: "我", color: hashColor(msg.fromAddress) }
+    : avatarFor(msg.fromName, msg.fromAddress);
+
+  useEffect(() => {
+    onShowOriginalChange(msg.index, hasHtml && showHtml && showOriginal);
+  }, [msg.index, hasHtml, showHtml, showOriginal, onShowOriginalChange]);
 
   return (
-    <div className={`msg ${msg.isMe ? "mine" : "theirs"}`}>
+    <div className={`msg ${msg.isMe ? "mine" : "theirs"} ${showHtml && showOriginal ? "has-html" : ""}`}>
       {!msg.isMe && (
-        <span className="avatar sm" style={{ background: hashColor(msg.fromAddress) }}>
-          {initialOf(msg.fromAddress)}
+        <span className="avatar sm" style={{ background: bubbleAvatar.color }}>
+          {bubbleAvatar.initial}
         </span>
       )}
       <div className="msg-col">
         <div className="msg-head">
-          <span className="msg-who">{msg.isMe ? "我" : who}</span>
+          <span className="msg-who">{who}</span>
           {folderTag && <span className="folder-tag">{folderTag}</span>}
           <span className="msg-time">{fmtFullTime(msg.dateTimestamp, msg.date)}</span>
+          <span className="msg-head-actions">
+            {hasHtml && (
+              <>
+                <span className="tip-icon" title={SECURITY_NOTE} aria-label={SECURITY_NOTE} tabIndex={0}>
+                  ⓘ
+                </span>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => setFullOpen(true)}
+                  title="全屏查看完整图文"
+                  aria-label="全屏查看完整图文"
+                >
+                  ⤢
+                </button>
+              </>
+            )}
+          </span>
         </div>
         {spoofWarn && <div className="sender-warn">⚠ {spoofWarn}</div>}
         <div
           className={`bubble ${showHtml && showOriginal ? "html-bubble" : ""} ${
             tr.info ? "has-translation" : ""
-          }`}
+          } ${showHtml && nightSoften ? "night-soften" : ""}`}
         >
           <TranslationPanel tr={tr} />
           {showOriginal && (showHtml ? (
             <>
-              <div className="bubble-html-bar">
-                {loadRemote ? (
-                  <>
-                    <span className="remote-state allowed">
-                      {remoteImages === "allow" ? "远程图片：已允许" : "远程图片：已允许（仅此邮件）"}
-                    </span>
-                    <button className="link-btn" onClick={() => setLoadRemote(false)}>
+              {hasRemoteImages && (
+                <div className="bubble-html-bar">
+                  <span className="remote-state">
+                    远程图片：{loadRemote ? "已加载" : "未加载"}
+                  </span>
+                  {loadRemote ? (
+                    <button className="link-btn subtle" onClick={() => setLoadRemote(false)}>
                       恢复阻止
                     </button>
-                  </>
-                ) : (
-                  <>
-                    <span className="remote-state">远程图片：已阻止</span>
-                    <button className="link-btn" onClick={() => setLoadRemote(true)}>
-                      加载远程图片
-                    </button>
-                    {!msg.isMe && msg.fromAddress && (
-                      <button
-                        className="link-btn"
-                        title="把此发件人加入远程图片白名单：以后来自该发件人的邮件自动允许远程图片（可在设置中移除）"
-                        onClick={() => {
-                          onAllowSender(msg.fromAddress);
-                          setLoadRemote(true);
-                        }}
-                      >
-                        始终允许此发件人
+                  ) : (
+                    <>
+                      <button className="link-btn" onClick={() => setLoadRemote(true)}>
+                        加载远程图片
                       </button>
-                    )}
-                  </>
-                )}
-                <button
-                  className="link-btn"
-                  onClick={() => setFullOpen(true)}
-                  title="全屏查看完整图文（覆盖整个窗口，可滚动、可点链接，Esc 关闭）"
-                >
-                  全屏查看
-                </button>
-              </div>
+                      {!msg.isMe && msg.fromAddress && (
+                        <button
+                          className="link-btn subtle"
+                          title="把此发件人加入远程图片白名单：以后来自该发件人的邮件自动允许远程图片（可在设置中移除）"
+                          onClick={() => {
+                            onAllowSender(msg.fromAddress);
+                            setLoadRemote(true);
+                          }}
+                        >
+                          始终允许此发件人
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
               <div className="bubble-html-wrap">
                 <iframe
+                  ref={frameRef}
                   className="bubble-html-frame"
+                  style={{ height: frameH }}
                   title={`邮件正文 ${msg.index}`}
-                  sandbox="allow-popups allow-popups-to-escape-sandbox"
+                  sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
                   referrerPolicy="no-referrer"
-                  srcDoc={frameDoc ?? ""}
-                  scrolling="no"
-                  tabIndex={-1}
+                  srcDoc={frameDoc}
                 />
-                <button
-                  type="button"
-                  className="bubble-html-open"
-                  onClick={() => setFullOpen(true)}
-                  title="点击全屏查看完整图文"
-                  aria-label="全屏查看完整图文"
-                >
-                  <span className="bubble-html-zoom">⤢ 点击全屏</span>
-                </button>
-              </div>
-              <div className="bubble-html-hint">
-                HTML 正文已经白名单清洗并在禁用脚本的沙箱中渲染；点击图文可在全屏层查看完整内容（远程图片默认不加载）。
               </div>
             </>
           ) : (
             <div className="bubble-body">
-              {msg.bodyNew || (hasHtml ? "（本次无新增正文，可点「图文显示」查看完整邮件）" : "（本次无新增正文）")}
+              {msg.bodyNew ||
+                (hasHtml
+                  ? "（本次没有文字正文，可切换「原文」查看完整图文）"
+                  : "（本次无新增正文）")}
             </div>
           ))}
           {visibleAtts.length > 0 && (
@@ -179,20 +226,52 @@ function MessageBubble({
         <div className="msg-tools">
           {!msg.isMe && (
             <>
-              <button className="link-btn" onClick={() => onReply("reply", msg)}>
+              <button
+                className="btn btn-sm btn-primary reply-main"
+                onClick={() => onReply("reply", msg)}
+                title="回复这封邮件（打开完整编辑器）"
+              >
                 回复
               </button>
-              <button className="link-btn" onClick={() => onReply("replyAll", msg)}>
+              <button
+                className="btn btn-sm btn-subtle"
+                onClick={() => onReply("replyAll", msg)}
+                title="回复全部（原发件人 + 收件人 + 抄送）"
+              >
                 回复全部
               </button>
             </>
           )}
-          <button className="link-btn" onClick={() => onReply("forward", msg)}>
+          <button
+            className="btn btn-sm btn-subtle"
+            onClick={() => onReply("forward", msg)}
+            title="转发这封邮件"
+          >
             转发
           </button>
+          {hasHtml && (
+            <span className="seg seg-sm mode-seg" role="group" aria-label="正文显示方式">
+              <button
+                type="button"
+                className={`seg-btn ${!htmlMode ? "active" : ""}`}
+                onClick={() => onHtmlModeChange(msg.index, false)}
+                title="只显示去掉引用 / 签名后的新内容"
+              >
+                正文
+              </button>
+              <button
+                type="button"
+                className={`seg-btn ${htmlMode ? "active" : ""}`}
+                onClick={() => onHtmlModeChange(msg.index, true)}
+                title="显示完整原文（含排版、图片与引用）"
+              >
+                原文
+              </button>
+            </span>
+          )}
           {translateEnabled && (
             <button
-              className="link-btn translation-btn"
+              className="btn btn-sm btn-subtle translate-btn"
               onClick={() => void tr.trigger()}
               disabled={tr.loading}
               title="使用本地离线模型把去引用后的正文译成简体中文（不联网、不上传邮件内容）"
@@ -200,17 +279,14 @@ function MessageBubble({
               {tr.loading ? "翻译中…" : tr.info ? (tr.mode === "original" ? "显示译文" : "译文") : "翻译"}
             </button>
           )}
-          {hasHtml && (
-            <button
-              className="link-btn"
-              onClick={() => setHtmlMode((v) => !v)}
-              title="图文渲染会显示完整邮件（含样式与图片，引用不折叠）；纯文本模式只显示去引用后的新内容"
-            >
-              {htmlMode ? "纯文本（去引用）" : "图文显示"}
-            </button>
-          )}
-          <button className="link-btn" onClick={() => setExpanded((v) => !v)}>
-            {expanded ? "收起详情" : msg.hasQuoted ? "查看详情（含被剥离的引用）" : "查看详情"}
+          <button
+            type="button"
+            className="details-toggle"
+            onClick={() => setExpanded((v) => !v)}
+            aria-expanded={expanded}
+            title="详情：收发件人、时间与被剥离的引用"
+          >
+            {expanded ? "收起详情" : "详情"}
           </button>
         </div>
         {expanded && (
@@ -226,8 +302,6 @@ function MessageBubble({
               <span>{fmtFullTime(msg.dateTimestamp, msg.date)}</span>
               <span>主题</span>
               <span>{msg.subject ?? "—"}</span>
-              <span>Message-ID</span>
-              <span className="mono">{msg.messageId ?? "—"}</span>
             </div>
             {msg.hasQuoted && (
               <div className="detail-block">
@@ -235,20 +309,24 @@ function MessageBubble({
                 <pre className="raw-pre">{msg.bodyQuoted}</pre>
               </div>
             )}
-            <div className="detail-block">
-              <div className="detail-title">原始纯文本正文</div>
+            <details className="tech-details">
+              <summary>技术信息（Message-ID / 原始纯文本正文）</summary>
+              <div className="detail-grid tech-grid">
+                <span>Message-ID</span>
+                <span className="mono">{msg.messageId ?? "—"}</span>
+              </div>
               <pre className="raw-pre">{msg.bodyTextRaw}</pre>
-            </div>
+            </details>
           </div>
         )}
       </div>
       {msg.isMe && (
-        <span className="avatar sm" style={{ background: hashColor(msg.fromAddress) }}>
-          {initialOf(msg.fromAddress)}
+        <span className="avatar sm" style={{ background: bubbleAvatar.color }}>
+          {bubbleAvatar.initial}
         </span>
       )}
       {fullOpen &&
-        showHtml &&
+        hasHtml &&
         createPortal(
           <div
             className="reader-lightbox"
@@ -270,32 +348,33 @@ function MessageBubble({
                   </div>
                 </div>
                 <div className="reader-actions">
-                  {loadRemote ? (
+                  {hasRemoteImages && (
                     <>
-                      <span className="remote-state allowed">
-                        {remoteImages === "allow" ? "远程图片：已允许" : "远程图片：已允许（仅此邮件）"}
+                      <span className="remote-state">
+                        远程图片：{loadRemote ? "已加载" : "未加载"}
                       </span>
-                      <button className="btn btn-sm btn-ghost" onClick={() => setLoadRemote(false)}>
-                        恢复阻止
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <span className="remote-state">远程图片：已阻止</span>
-                      <button className="btn btn-sm btn-ghost" onClick={() => setLoadRemote(true)}>
-                        加载远程图片
-                      </button>
-                      {!msg.isMe && msg.fromAddress && (
-                        <button
-                          className="btn btn-sm btn-ghost"
-                          title="把此发件人加入远程图片白名单：以后来自该发件人的邮件自动允许远程图片（可在设置中移除）"
-                          onClick={() => {
-                            onAllowSender(msg.fromAddress);
-                            setLoadRemote(true);
-                          }}
-                        >
-                          始终允许此发件人
+                      {loadRemote ? (
+                        <button className="btn btn-sm btn-ghost" onClick={() => setLoadRemote(false)}>
+                          恢复阻止
                         </button>
+                      ) : (
+                        <>
+                          <button className="btn btn-sm btn-ghost" onClick={() => setLoadRemote(true)}>
+                            加载远程图片
+                          </button>
+                          {!msg.isMe && msg.fromAddress && (
+                            <button
+                              className="btn btn-sm btn-ghost"
+                              title="把此发件人加入远程图片白名单：以后来自该发件人的邮件自动允许远程图片（可在设置中移除）"
+                              onClick={() => {
+                                onAllowSender(msg.fromAddress);
+                                setLoadRemote(true);
+                              }}
+                            >
+                              始终允许此发件人
+                            </button>
+                          )}
+                        </>
                       )}
                     </>
                   )}
@@ -312,9 +391,9 @@ function MessageBubble({
               <iframe
                 className="reader-frame"
                 title={`邮件完整图文 ${msg.index}`}
-                sandbox="allow-popups allow-popups-to-escape-sandbox"
+                sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
                 referrerPolicy="no-referrer"
-                srcDoc={frameDoc ?? ""}
+                srcDoc={frameDoc}
               />
             </div>
           </div>,
@@ -327,6 +406,10 @@ function MessageBubble({
 interface ConversationProps {
   detail: ThreadDetail | null;
   onReply: (kind: ReplyKind, msg: MessageView) => void;
+  /** 就地回复：等待撤销窗口结束后真正发送（App 负责发送、刷新与提示） */
+  onQuickReply: (replyTo: number, body: string, draftId: number | null) => Promise<void>;
+  /** 把就地输入的内容带到完整编辑器（App 删除临时草稿并用该正文打开撰写窗） */
+  onExpandReply: (replyTo: number, body: string, draftId: number | null) => Promise<void>;
   onToggleStar: () => void;
   onArchive: () => void;
   onTrash: () => void;
@@ -337,11 +420,19 @@ interface ConversationProps {
   onAllowSender: (address: string) => void;
   /** 是否显示本地离线翻译按钮（设置 → 翻译） */
   translateEnabled: boolean;
+  /** 深色模式 + 手动开启「夜间柔化」时为 true */
+  nightSoften: boolean;
+  /** 当前激活账号邮箱（就地回复展示用） */
+  accountEmail: string | null;
+  /** 就地回复保存草稿后通知 App 刷新草稿列表 */
+  onDraftChanged: () => void;
 }
 
 export function ConversationView({
   detail,
   onReply,
+  onQuickReply,
+  onExpandReply,
   onToggleStar,
   onArchive,
   onTrash,
@@ -350,18 +441,193 @@ export function ConversationView({
   remoteAllowSenders,
   onAllowSender,
   translateEnabled,
+  nightSoften,
+  accountEmail,
+  onDraftChanged,
 }: ConversationProps) {
+  // 每封邮件是否显示原文图文的显式覆盖（未设置时按默认规则：有引用→去引用正文；无引用的富文本→原文）
+  const [htmlModes, setHtmlModes] = useState<Record<number, boolean>>({});
+  const [origShown, setOrigShown] = useState<Record<number, boolean>>({});
+  const onHtmlModeChange = useCallback((index: number, showHtml: boolean) => {
+    setHtmlModes((prev) => ({ ...prev, [index]: showHtml }));
+  }, []);
+  const onShowOriginalChange = useCallback((index: number, showing: boolean) => {
+    setOrigShown((prev) => (prev[index] === showing ? prev : { ...prev, [index]: showing }));
+  }, []);
+  useEffect(() => {
+    setHtmlModes({});
+    setOrigShown({});
+  }, [detail?.id]);
+
+  const replyTarget = useMemo(() => {
+    const msgs = detail?.messages ?? [];
+    for (let i = msgs.length - 1; i >= 0; i--) if (!msgs[i].isMe) return msgs[i];
+    return msgs[msgs.length - 1] ?? null;
+  }, [detail]);
+  const replyWho = replyTarget ? avatarFor(replyTarget.fromName, replyTarget.fromAddress).label : "";
+
+  // ---------------- 就地回复 ----------------
+  const [inline, setInline] = useState<{ text: string; replyTo: number | null }>({ text: "", replyTo: null });
+  const [inlineDraftId, setInlineDraftId] = useState<number | null>(null);
+  const [inlinePending, setInlinePending] = useState<number | null>(null);
+  const [inlineSending, setInlineSending] = useState(false);
+  const [inlineErr, setInlineErr] = useState<string | null>(null);
+  const [inlineNote, setInlineNote] = useState<string | null>(null);
+  const inlineRef = useRef({ inline, draftId: null as number | null });
+  inlineRef.current = { inline, draftId: inlineDraftId };
+  const lastInlineSaved = useRef("");
+  const inlineBusy = inlineSending || inlinePending !== null;
+
+  // 切换对话 / 卸载前把未发送的就地回复保存为草稿，避免丢内容
+  useEffect(() => {
+    return () => {
+      const cur = inlineRef.current;
+      if (cur.inline.text.trim() && cur.inline.replyTo != null && lastInlineSaved.current !== cur.inline.text) {
+        void api
+          .saveDraft({
+            id: cur.draftId,
+            kind: "reply",
+            replyTo: cur.inline.replyTo,
+            to: [],
+            cc: [],
+            bcc: [],
+            subject: "",
+            body: cur.inline.text,
+            attachments: [],
+          })
+          .catch(() => {});
+      }
+    };
+  }, [detail?.id]);
+
+  useEffect(() => {
+    setInline({ text: "", replyTo: null });
+    setInlineDraftId(null);
+    setInlinePending(null);
+    setInlineSending(false);
+    setInlineErr(null);
+    setInlineNote(null);
+    lastInlineSaved.current = "";
+  }, [detail?.id]);
+
+  // 未输入时回复对象跟随最新一封对方邮件
+  useEffect(() => {
+    if (!replyTarget) return;
+    setInline((prev) => (prev.text.trim() ? prev : { text: "", replyTo: replyTarget.index }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [replyTarget?.index]);
+
+  // 就地输入防抖自动保存为草稿（与弹窗草稿共用 草稿箱）
+  useEffect(() => {
+    if (!detail) return;
+    const text = inline.text;
+    if (!text.trim() || inline.replyTo == null || inlineBusy) return;
+    if (lastInlineSaved.current === text) return;
+    const timer = window.setTimeout(async () => {
+      try {
+        const v = await api.saveDraft({
+          id: inlineRef.current.draftId,
+          kind: "reply",
+          replyTo: inline.replyTo,
+          to: [],
+          cc: [],
+          bcc: [],
+          subject: "",
+          body: text,
+          attachments: [],
+        });
+        lastInlineSaved.current = text;
+        if (inlineRef.current.inline.text === text) setInlineDraftId(v.id);
+        inlineRef.current.draftId = v.id;
+        onDraftChanged();
+      } catch {
+        // 自动保存失败不打断输入；发送时仍会校验
+      }
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [inline, detail, inlineBusy, onDraftChanged]);
+
+  const performInlineSend = async () => {
+    if (inlineSending) return;
+    const cur = inlineRef.current;
+    const text = cur.inline.text.trim();
+    if (!text || cur.inline.replyTo == null) return;
+    setInlinePending(null);
+    setInlineSending(true);
+    setInlineErr(null);
+    setInlineNote(null);
+    try {
+      await onQuickReply(cur.inline.replyTo, text, cur.draftId);
+      lastInlineSaved.current = "";
+      setInline({ text: "", replyTo: replyTarget?.index ?? null });
+      setInlineDraftId(null);
+      inlineRef.current.draftId = null;
+    } catch (e) {
+      setInlineErr(String(e));
+    } finally {
+      setInlineSending(false);
+    }
+  };
+
+  // 撤销发送倒计时（与撰写弹窗一致的 5 秒窗口）
+  useEffect(() => {
+    if (inlinePending === null) return;
+    if (inlinePending <= 0) {
+      void performInlineSend();
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setInlinePending((v) => (v === null ? null : v - 1));
+    }, 1000);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inlinePending]);
+
+  const requestInlineSend = () => {
+    if (inlineBusy || !detail) return;
+    setInlineErr(null);
+    setInlineNote(null);
+    if (!inline.text.trim()) {
+      setInlineErr("请先输入回复内容");
+      return;
+    }
+    setInlinePending(5);
+  };
+
+  const expandToCompose = async () => {
+    if (inlineBusy || !detail) return;
+    const text = inline.text.trim();
+    const to = inline.replyTo ?? replyTarget?.index ?? null;
+    if (!text || to == null) return;
+    const dId = inlineDraftId;
+    lastInlineSaved.current = inline.text;
+    try {
+      await onExpandReply(to, text, dId);
+      setInline({ text: "", replyTo: replyTarget?.index ?? null });
+      setInlineDraftId(null);
+      inlineRef.current.draftId = null;
+    } catch (e) {
+      setInlineErr(String(e));
+    }
+  };
+
   if (!detail) {
     return (
       <section className="conv-col empty-col">
         <div className="empty big">
           <div className="empty-glyph">✉</div>
           <div>选择左侧的一条对话开始阅读</div>
-          <div className="muted small">对话视图：按时间从上到下，自动剥离引用与签名；HTML 邮件可图文渲染</div>
+          <div className="muted small">对话视图：按时间从上到下，自动剥离引用与签名；HTML 邮件可切换原文图文</div>
         </div>
       </section>
     );
   }
+
+  const origCount = detail.messages.reduce((n, m) => n + (origShown[m.index] ? 1 : 0), 0);
+  const footerText =
+    origCount > 0
+      ? `当前有 ${origCount} 封显示原文（含引用与签名）· 其余为去引用正文 · 点「正文」可切回去引用内容`
+      : "已按去引用正文显示 · 点「详情」可看被剥离的原文 · 回复/转发将带上引用并归入本对话";
 
   return (
     <section className="conv-col">
@@ -376,11 +642,7 @@ export function ConversationView({
           </div>
         </div>
         <div className="conv-actions">
-          <button
-            className="btn btn-sm"
-            onClick={onToggleStar}
-            title="切换星标（持久化到本地）"
-          >
+          <button className="btn btn-sm" onClick={onToggleStar} title="切换星标（持久化到本地）">
             {detail.starred ? "★ 取消星标" : "☆ 星标"}
           </button>
           <button className="btn btn-sm" onClick={onArchive} title="移出收件箱，放入归档">
@@ -389,28 +651,117 @@ export function ConversationView({
           <button className="btn btn-sm" onClick={onMarkUnread} title="标为未读并关闭对话">
             标为未读
           </button>
-          <button className="btn btn-sm btn-danger" onClick={onTrash} title="移入垃圾箱（本地状态）">
+          <button className="btn btn-sm btn-danger" onClick={onTrash} title="移入垃圾箱（同步到服务器）">
             删除
           </button>
         </div>
       </div>
       <div className="timeline">
-        {detail.messages.map((m) => (
-          <MessageBubble
-            key={m.index}
-            threadId={detail.id}
-            msg={m}
-            onReply={onReply}
-            remoteImages={remoteImages}
-            remoteAllowSenders={remoteAllowSenders}
-            onAllowSender={onAllowSender}
-            translateEnabled={translateEnabled}
+        {detail.messages.map((m) => {
+          const defaultHtml = !!m.htmlBlocked && !m.hasQuoted;
+          const mode = htmlModes[m.index] === undefined ? defaultHtml : htmlModes[m.index];
+          return (
+            <MessageBubble
+              key={m.index}
+              threadId={detail.id}
+              msg={m}
+              onReply={onReply}
+              remoteImages={remoteImages}
+              remoteAllowSenders={remoteAllowSenders}
+              onAllowSender={onAllowSender}
+              translateEnabled={translateEnabled}
+              nightSoften={nightSoften}
+              htmlMode={mode}
+              onHtmlModeChange={onHtmlModeChange}
+              onShowOriginalChange={onShowOriginalChange}
+            />
+          );
+        })}
+      </div>
+
+      {replyTarget && (
+        <div className="inline-reply" aria-label="就地回复">
+          {inlinePending !== null && (
+            <div className="send-undo-bar" role="status" aria-live="polite">
+              <span className="send-undo-text">
+                {inlinePending > 0 ? `回复将在 ${inlinePending} 秒后发送…` : "正在发送…"}
+              </span>
+              <div className="send-undo-actions">
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => {
+                    setInlinePending(null);
+                    setInlineNote("已撤销发送，可继续编辑。");
+                  }}
+                >
+                  撤销发送
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  onClick={() => {
+                    setInlinePending(null);
+                    void performInlineSend();
+                  }}
+                >
+                  立即发送
+                </button>
+              </div>
+            </div>
+          )}
+          <div className="inline-head">
+            <span className="inline-to">
+              回复 <b>{replyWho}</b>
+            </span>
+            <span className="inline-hint">将自动附带引用原文 · 5 秒内可撤销</span>
+          </div>
+          <textarea
+            className="inline-input"
+            rows={2}
+            value={inline.text}
+            onChange={(e) => {
+              setInlineNote(null);
+              setInline((prev) => ({ ...prev, text: e.target.value }));
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                requestInlineSend();
+              }
+            }}
+            placeholder={`输入回复 ${replyWho} 的内容…（Enter 发送，Shift+Enter 换行）`}
+            disabled={inlineBusy}
+            aria-label="回复内容"
           />
-        ))}
-      </div>
-      <div className="readonly-bar">
-        引用与签名已剥离（点「查看详情」看被剥离原文）· 回复/转发将带上引用并在发送后归入本对话
-      </div>
+          {inlineNote && <div className="inline-note">{inlineNote}</div>}
+          {inlineErr && <div className="test-result fail">{inlineErr}</div>}
+          <div className="inline-foot">
+            <span className="muted small">{accountEmail ? `以 ${accountEmail} 发送` : ""}</span>
+            <div className="inline-actions">
+              <button
+                type="button"
+                className="btn btn-sm btn-subtle"
+                onClick={() => void expandToCompose()}
+                disabled={inlineBusy || !inline.text.trim()}
+                title="带上已输入的内容打开完整编辑器（可加附件、抄送、切换发件账号）"
+              >
+                展开完整编辑器
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                onClick={requestInlineSend}
+                disabled={inlineBusy || !inline.text.trim()}
+              >
+                {inlineSending ? "发送中…" : inlinePending !== null ? "等待发送…" : "发送"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="readonly-bar">{footerText}</div>
     </section>
   );
 }

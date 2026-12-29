@@ -36,7 +36,7 @@
 | `translate` | 本地离线英译中：ONNX Runtime C API shim（运行时 LoadLibrary `onnxruntime.dll`）+ OPUS-MT 量化 ONNX（encoder/decoder/decoder_with_past）+ `tokenizers`；模型下载与 SHA-256 校验、语言检测、段落切分、译文缓存键 | 6 (+1 ignored) |
 | `src-tauri` | Tauri 2 窗口/托盘、42 个命令、IMAP 增量/IDLE/回写/加载更早、外链校验、日志轮转、备份 | 25 |
 
-合计 122 项 Rust 测试通过（另有 1 项需要本机模型/运行时的 `#[ignore]` 测试）。
+合计 123 项 Rust 测试通过（另有 1 项需要本机模型/运行时的 `#[ignore]` 测试）。
 
 ## 3. 数据模型（SQLite）
 
@@ -166,6 +166,32 @@
 
 ### 8.7 测试与实测
 
-- 单测：storage 24（新增 outbox/账号签名/标志聚合/结构化搜索/备份）；html-sanitize 16（`resolve_cid_sources`）；mail-desktop 25（新增 `cid` 数据映射、outbox 写回 mock、服务器标志回填、搜索解析/执行等）；全工作区 **122** 通过（1 ignored）。
+- 单测：storage 24（新增 outbox/账号签名/标志聚合/结构化搜索/备份）；html-sanitize 17（`resolve_cid_sources`、文档固定脚本与 CSP 哈希）；mail-desktop 25（新增 `cid` 数据映射、outbox 写回 mock、服务器标志回填、搜索解析/执行等）；全工作区 **123** 通过（1 ignored）。
 - E2E（debug 与 release）：`E:/rust-target/v03_e2e.py`（mock IMAP 多线程 + mock SMTP + CDP）验证 IDLE 实时收信与 toast、星标/已读/归档/垃圾箱回写（mock 日志出现 `STORE ... \Flagged`、`STORE ... \Seen`、`MOVE ... Archive/Trash`，outbox 清空）、账号编辑与账号签名带入、撤销发送/立即发送（smtp 收到 .eml）、批量选择、`j` 快捷键、高级搜索；`E:/rust-target/v03_e2e2.py` 验证基线 30→加载更早 36 封→无更多提示、`cid:` 内嵌图（`html_blocked` 与 iframe `srcdoc` 含 `data:image/png`）、仿冒显示名提示、搜索 UI 2 条命中、设置中编辑账号 UI 保存。
 - mock IMAP 服务器（`tools/mock-imap-server.py`）改为线程化共享状态，支持 `LIST` 特殊文件夹、`UID STORE`、`UID COPY/MOVE`、`EXPUNGE`、`UID SEARCH BEFORE/ON`、`IDLE` 变更推送。
+
+
+## 9. v0.4.0：界面与阅读体验改版
+
+### 9.1 HTML 预览自适应高度（CSP 哈希放行固定脚本）
+
+- 气泡 iframe 改为 `sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"`（仍无 `allow-same-origin`），使文档内可运行一段**常量脚本** `html_sanitize::FRAME_SCRIPT`：只读取 `documentElement/body.scrollHeight`，经 `ResizeObserver`、`load`（含图片）、`resize` 节流后 `parent.postMessage({source:"mailthread-frame", type:"height", height}, "*")`，不读取/发送任何邮件内容。
+- `sanitize_document` 在 `</body>` 前注入该脚本，且文档 `<meta http-equiv="Content-Security-Policy">` 的 `script-src` 只写 `'sha256-<Base64>'`（由 `frame_script_sha256()` 对脚本常量计算）；`src-tauri/tauri.conf.json` 的应用级 CSP `script-src` 登记同一哈希（srcdoc iframe 继承父页面策略）。单元测试 `frame_script_is_fixed_and_registered_in_tauri_csp` 校验两处一致，并证实邮件内的 `<script>` 与 `onclick` 仍被剥离。
+- 前端 `MessageBubble` 监听 `window.message`：仅接受 `event.source === iframe.contentWindow`、来源标记匹配且 `height` 为有限数字的消息，夹取到 `[120, 520] + 3px` 后设置 iframe 高度；首次以 240px 兜底。iframe 不再覆盖透明按钮，可直接滚动/选字/点击链接（外链仍走系统浏览器）；「全屏查看」入口移到气泡头部图标。
+- 夜间柔化（设置 `html_night_soften`，默认关）：仅当 `data-theme=dark` 且开关开启时，前端向文档 `</head>` 前注入样式 `html{background:#12151c!important} body{filter:invert(1) hue-rotate(180deg);background:#fff} img,video,picture,canvas{filter:invert(1) hue-rotate(180deg)}`（滤镜放在 body 上，避免 root 滤镜破坏背景填充；媒体二次反色保持原色）。
+
+### 9.2 对话视图
+
+- 默认显示模式：`htmlMode` 默认值 = `hasHtml && !hasQuoted`（有引用→去引用正文；无引用的富文本→原文图文）；每封可经「正文｜原文」分段开关覆盖。`ConversationView` 汇总每封实际是否显示原文，底部 `.readonly-bar` 文案随模式变化。
+- 工具行：`回复` 为 `.btn-primary`，`回复全部/转发/翻译` 为 `.btn-subtle`，显示模式为 `.mode-seg`，右侧「详情」为 `.details-toggle`；「详情」面板默认只列收发件人/时间/主题与被剥离引用，Message-ID 与原始纯文本收进 `<details class="tech-details">`。
+- 远程图片行：仅当 `htmlBlocked` 含 `class="remote-img-blocked"`（占位标记而非基础样式类名）时渲染，文案为中性灰「远程图片：未加载/已加载」。
+- 就地回复：`ConversationView` 底部 `.inline-reply` 固定在对话列，默认回复最新一封非本人邮件；输入防抖 1.5s 调用 `save_draft`（`kind=reply`、`reply_to` 目标消息）并在切换对话/卸载时兜底保存；发送经 5 秒撤销窗口后调用 `App.quickReply` → `send_message`（`accountId:null`、`kind:"reply"`、`to/subject` 留空由后端 `prepare_send` 自动补齐收件人与主题并附引用，`draftId` 发送后由后端删除）；「展开完整编辑器」先删除临时草稿，再以 `initialBody` 打开 `ComposeModal`。
+
+### 9.3 撰写窗、列表与设置
+
+- `ComposeModal`：关闭（取消/✕/遮罩）走 `requestClose()`——与打开时快照比较，有改动则立即保存草稿后再关闭，失败则留在弹窗提示；新增发件账号下拉（`accounts`/`activeAccount`/`globalSignature`），`send_message` 使用所选 `accountId`；`SendResult` 新增 `accountId`，`App.onSent` 在发件账号 ≠ 当前激活账号时调用 `switch_account` 并刷新定位。
+- 会话卡片：`ThreadSummary` 增加 `latestFromAddress`、`latestFromIsMe`（`thread_summaries` 比较发件地址与当前账号邮箱）；前端 `util.ts` 新增 `displayNameFor/avatarFor/parseFrom`：正常显示名优先，`noreply` 类或无显示名回退域名主体，头像配色始终按地址哈希；`thread-row1` 为发件人显示名 + 时间、`row2` 主题、`row3` 摘要 + 多封时灰色「N 封」+ 星标 + 未读红标。
+- 布局：`.main` 使用 `--side-w / --list-w` 变量与 `minmax(0,1fr)` 阅读列；`no-side / no-list` 改写列模板并隐藏对应栏；断点 `1280px`（216/304）、`1080px`（190/272）；顶栏新增侧栏/列表显隐开关（localStorage 记忆）。
+- 设置弹窗：左侧 `.settings-nav` 6 个标签（外观/阅读/翻译/账号/存储/关于），同一时间只渲染一个 section；外观页新增「夜间 HTML 柔化」；`SettingsView/SettingsUpdate` 增加 `html_night_soften`；技术参数（Message-ID、原始文本、SMTP 主机端口）从默认视图移除或折叠。
+- 配色：`--sub` 调深至 `#5b6474`；我方气泡改为淡紫蓝底（`#eef1ff` / 深色 `#252d52`），并同步翻译块、附件卡、链接按钮等内嵌元素与深色变体；深色主题设置 `color-scheme: dark`；搜索框移到侧栏顶部并新增清除按钮与 `?` 帮助弹层。
+- 验证：`E:/rust-target/v04_e2e.py`（16 项场景）全部通过；截图见 `docs/screenshots/v04-*.png`。
