@@ -36,13 +36,13 @@ MailThread（对话式邮箱）会把同一主题的往来邮件自动归并成�
 
 ## 下载与安装
 
-前往 [Releases](https://github.com/YangFan666366/MailThread/releases) 下载（当前版本 `v0.3.0`，Windows x64）：
+前往 [Releases](https://github.com/YangFan666366/MailThread/releases) 下载（当前版本 `v0.4.0`，Windows x64）：
 
 | 文件 | 说明 |
 |---|---|
-| `MailThread-0.3.0-windows-x64-setup.exe` | 安装版（当前用户目录安装，免管理员权限，创建桌面/开始菜单快捷方式） |
-| `MailThread-0.3.0-windows-x64-portable.zip` | 便携版，解压后运行 `mail-desktop.exe` |
-| `MailThread-0.3.0-user-guide-zh-CN.pdf` | 面向普通用户的图文使用指南（另见仓库 [docs/user-guide.pdf](docs/user-guide.pdf)） |
+| `MailThread-0.4.0-windows-x64-setup.exe` | 安装版（当前用户目录安装，免管理员权限，创建桌面/开始菜单快捷方式） |
+| `MailThread-0.4.0-windows-x64-portable.zip` | 便携版，解压后运行 `mail-desktop.exe` |
+| `MailThread-0.4.0-user-guide-zh-CN.pdf` | 面向普通用户的图文使用指南（另见仓库 [docs/user-guide.pdf](docs/user-guide.pdf)） |
 
 首次使用注意：
 
