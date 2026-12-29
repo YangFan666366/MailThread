@@ -56,6 +56,7 @@ function MessageBubble({
   const [fullOpen, setFullOpen] = useState(false);
   const [frameH, setFrameH] = useState(FRAME_FALLBACK_H);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
+  const lightFrameRef = useRef<HTMLIFrameElement | null>(null);
   useEffect(() => {
     setFullOpen(false);
     setExpanded(false);
@@ -67,13 +68,27 @@ function MessageBubble({
     setFrameH(FRAME_FALLBACK_H);
   }, [msg.index, loadRemote]);
 
-  // 接收气泡 iframe 内固定脚本上报的内容高度：核对来源 + 数值，再夹取到 [120, 520]px
+  // 接收气泡 / 全屏层 iframe 内固定脚本的消息（只接受本组件两个 iframe 发来的）：
+  // - height：气泡内容高度，夹取到 [120, 520]px 用于自适应
+  // - expand：用户在气泡正文里单击（非链接/按钮/滚动条/选中文字），打开全屏阅读层
+  // - escape：焦点在 iframe 内时按 Esc，关闭全屏阅读层
   useEffect(() => {
     if (!hasHtml) return;
     const onMsg = (e: MessageEvent) => {
       const d = e.data as { source?: string; type?: string; height?: unknown } | null;
-      if (!d || typeof d !== "object" || d.source !== "mailthread-frame" || d.type !== "height") return;
-      if (!frameRef.current || e.source !== frameRef.current.contentWindow) return;
+      if (!d || typeof d !== "object" || d.source !== "mailthread-frame") return;
+      const fromBubble = !!frameRef.current && e.source === frameRef.current.contentWindow;
+      const fromLight = !!lightFrameRef.current && e.source === lightFrameRef.current.contentWindow;
+      if (!fromBubble && !fromLight) return;
+      if (d.type === "escape") {
+        setFullOpen(false);
+        return;
+      }
+      if (d.type === "expand") {
+        if (fromBubble) setFullOpen(true);
+        return;
+      }
+      if (d.type !== "height" || !fromBubble) return;
       const h = Number(d.height);
       if (!Number.isFinite(h)) return;
       setFrameH(Math.min(FRAME_MAX_H, Math.max(FRAME_MIN_H, Math.ceil(h) + 3)));
@@ -134,20 +149,9 @@ function MessageBubble({
           <span className="msg-time">{fmtFullTime(msg.dateTimestamp, msg.date)}</span>
           <span className="msg-head-actions">
             {hasHtml && (
-              <>
-                <span className="tip-icon" title={SECURITY_NOTE} aria-label={SECURITY_NOTE} tabIndex={0}>
-                  ⓘ
-                </span>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  onClick={() => setFullOpen(true)}
-                  title="全屏查看完整图文"
-                  aria-label="全屏查看完整图文"
-                >
-                  ⤢
-                </button>
-              </>
+              <span className="tip-icon" title={SECURITY_NOTE} aria-label={SECURITY_NOTE} tabIndex={0}>
+                ⓘ
+              </span>
             )}
           </span>
         </div>
@@ -191,6 +195,15 @@ function MessageBubble({
                 </div>
               )}
               <div className="bubble-html-wrap">
+                <button
+                  type="button"
+                  className="bubble-zoom-btn"
+                  onClick={() => setFullOpen(true)}
+                  title="放大查看完整图文（也可以直接单击气泡里的正文）"
+                  aria-label="放大查看完整图文"
+                >
+                  <span aria-hidden="true">⤢</span> 放大查看
+                </button>
                 <iframe
                   ref={frameRef}
                   className="bubble-html-frame"
@@ -389,6 +402,7 @@ function MessageBubble({
                 </div>
               </div>
               <iframe
+                ref={lightFrameRef}
                 className="reader-frame"
                 title={`邮件完整图文 ${msg.index}`}
                 sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"

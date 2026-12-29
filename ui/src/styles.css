@@ -1023,3 +1023,28 @@ ul { list-style: none; margin: 0; padding: 0; }
 :root[data-theme="dark"] .conversation-list .thread-item, :root[data-theme="dark"] .details-toggle { color: var(--sub); }
 :root[data-theme="dark"] .details-toggle:hover { color: var(--ink); }
 :root[data-theme="dark"] .tech-details > summary { color: var(--sub); }
+
+/* ---------- 气泡内右上角「放大查看」按钮（v0.4.0 修订：主色醒目胶囊，不遮挡点击/滚动） ---------- */
+.bubble-zoom-btn {
+  position: absolute; top: 10px; right: 10px; z-index: 3;
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 32px; padding: 0 14px; margin: 0;
+  border: 0; border-radius: 16px;
+  background: #4353e8; color: #ffffff;
+  font-family: inherit; font-size: 13px; font-weight: 700; line-height: 1;
+  letter-spacing: 0.02em; cursor: zoom-in; white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(34, 45, 130, 0.38), 0 0 0 1px rgba(255, 255, 255, 0.35) inset;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
+}
+.bubble-zoom-btn > span { font-size: 15px; line-height: 1; }
+.bubble-zoom-btn:hover {
+  background: #3545d6; transform: translateY(-1px);
+  box-shadow: 0 5px 14px rgba(34, 45, 130, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.35) inset;
+}
+.bubble-zoom-btn:active { transform: translateY(0); background: #2f3ec6; }
+.bubble-zoom-btn:focus-visible { outline: 3px solid rgba(91, 108, 249, 0.5); outline-offset: 2px; }
+:root[data-theme="dark"] .bubble-zoom-btn {
+  background: #9aa7ff; color: #10131c;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.35) inset;
+}
+:root[data-theme="dark"] .bubble-zoom-btn:hover { background: #b3bdff; }

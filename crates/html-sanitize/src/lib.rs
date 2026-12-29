@@ -1422,7 +1422,12 @@ pub fn resolve_cid_sources(html: &str, cid_map: &std::collections::HashMap<Strin
     out
 }
 
-/// 注入邮件预览文档的固定高度上报脚本（只读取内容高度并以 `postMessage` 发给父窗口，不接触任何邮件数据）。
+/// 注入邮件预览文档的固定行为脚本，只做两件事：
+/// 1. 读取内容高度并以 `postMessage` 发给父窗口（用于气泡自适应高度）；
+/// 2. 用户单击正文的非控件区域（非链接/按钮/输入、非滚动条、无选中文字、非双击）时，
+///    向父窗口发一条 `{"type":"expand"}` 信号，由父页面打开全屏阅读层；
+/// 3. 按下 Esc 时向父窗口发 `{"type":"escape"}` 信号，让全屏阅读层在焦点位于 iframe 内时也能关闭。
+/// 脚本不读取、不发送任何邮件正文或表单数据，也不发起网络请求。
 ///
 /// 该常量文本的 SHA-256（见 [`frame_script_sha256`]）同时登记在：
 /// - 文档自身的 `<meta http-equiv="Content-Security-Policy">`（`script-src`）；
@@ -1430,7 +1435,7 @@ pub fn resolve_cid_sources(html: &str, cid_map: &std::collections::HashMap<Strin
 ///
 /// 任何改动都必须同步更新两处哈希，否则脚本会被拦截（测试 `frame_script_hash_registered_in_tauri_csp`
 /// 会校验 tauri.conf.json 一致性）。
-pub const FRAME_SCRIPT: &str = r#"(function(){var last=-1,t=null;function send(){t=null;var d=document.documentElement,b=document.body;var h=Math.ceil(Math.max(d?d.scrollHeight:0,b?b.scrollHeight:0,b?b.offsetHeight:0));if(h>0&&h!==last){last=h;try{parent.postMessage({source:"mailthread-frame",type:"height",height:h},"*");}catch(e){}}}function s(){if(t===null){t=setTimeout(send,40);}}if(typeof ResizeObserver!=="undefined"){try{var ro=new ResizeObserver(s);ro.observe(document.documentElement);if(document.body){ro.observe(document.body);}}catch(e){}}window.addEventListener("load",s);window.addEventListener("resize",s);document.addEventListener("load",s,true);if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",s);}send();s();})();"#;
+pub const FRAME_SCRIPT: &str = r#"(function(){var last=-1,t=null;function send(){t=null;var d=document.documentElement,b=document.body;var h=Math.ceil(Math.max(d?d.scrollHeight:0,b?b.scrollHeight:0,b?b.offsetHeight:0));if(h>0&&h!==last){last=h;try{parent.postMessage({source:"mailthread-frame",type:"height",height:h},"*");}catch(e){}}}function s(){if(t===null){t=setTimeout(send,40);}}if(typeof ResizeObserver!=="undefined"){try{var ro=new ResizeObserver(s);ro.observe(document.documentElement);if(document.body){ro.observe(document.body);}}catch(e){}}window.addEventListener("load",s);window.addEventListener("resize",s);document.addEventListener("load",s,true);if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",s);}send();s();var ct=null;function hasSel(){try{var g=window.getSelection?window.getSelection():null;return !!(g&&String(g).length>0);}catch(e){return false;}}function isCtl(el){while(el&&el.nodeType===1){var n=el.tagName;if(n==="A"||n==="BUTTON"||n==="INPUT"||n==="SELECT"||n==="TEXTAREA"||n==="LABEL"||n==="SUMMARY"||n==="VIDEO"||n==="AUDIO")return true;el=el.parentElement;}return false;}document.addEventListener("click",function(ev){try{if(ev.defaultPrevented||ev.button||ev.ctrlKey||ev.metaKey||ev.shiftKey||ev.altKey)return;var d=document.documentElement;if(ev.clientX>d.clientWidth||ev.clientY>d.clientHeight)return;if(isCtl(ev.target))return;if(ct){clearTimeout(ct);}ct=setTimeout(function(){ct=null;if(hasSel())return;try{parent.postMessage({source:"mailthread-frame",type:"expand"},"*");}catch(e){}},260);}catch(e){}},false);document.addEventListener("dblclick",function(){if(ct){clearTimeout(ct);ct=null;}},true);document.addEventListener("mousedown",function(ev){if(ev.detail>1&&ct){clearTimeout(ct);ct=null;}},true);document.addEventListener("keydown",function(ev){if(ev.key==="Escape"){try{parent.postMessage({source:"mailthread-frame",type:"escape"},"*");}catch(e){}}},false);})();"#;
 
 /// [`FRAME_SCRIPT`] 的 CSP 哈希关键字（`sha256-<Base64>`）。
 pub fn frame_script_sha256() -> String {
@@ -1928,12 +1933,20 @@ mod tests {
 
     #[test]
     fn frame_script_is_fixed_and_registered_in_tauri_csp() {
-        // 脚本里不得出现邮件内容/动态拼装入口；且只做尺寸上报
+        // 脚本里不得出现邮件内容/动态拼装入口；只做尺寸上报与「点击放大」信号转发
         assert!(FRAME_SCRIPT.contains("postMessage"));
         assert!(FRAME_SCRIPT.contains("scrollHeight"));
+        assert!(FRAME_SCRIPT.contains(r#"type:"expand""#));
+        assert!(FRAME_SCRIPT.contains(r#"type:"escape""#));
+        assert!(FRAME_SCRIPT.contains(r#"ev.key==="Escape""#));
+        assert!(FRAME_SCRIPT.contains(r#"addEventListener("click""#));
+        assert!(FRAME_SCRIPT.contains(r#"n==="A""#));
+        assert!(FRAME_SCRIPT.contains("hasSel"));
         assert!(!FRAME_SCRIPT.contains("innerHTML"));
         assert!(!FRAME_SCRIPT.contains("XMLHttpRequest"));
         assert!(!FRAME_SCRIPT.contains("fetch("));
+        assert!(!FRAME_SCRIPT.contains("localStorage"));
+        assert!(!FRAME_SCRIPT.contains("document.cookie"));
         let hash = frame_script_sha256();
         assert!(hash.starts_with("sha256-"));
         let conf = include_str!("../../../src-tauri/tauri.conf.json");

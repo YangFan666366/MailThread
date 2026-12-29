@@ -175,9 +175,9 @@
 
 ### 9.1 HTML 预览自适应高度（CSP 哈希放行固定脚本）
 
-- 气泡 iframe 改为 `sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"`（仍无 `allow-same-origin`），使文档内可运行一段**常量脚本** `html_sanitize::FRAME_SCRIPT`：只读取 `documentElement/body.scrollHeight`，经 `ResizeObserver`、`load`（含图片）、`resize` 节流后 `parent.postMessage({source:"mailthread-frame", type:"height", height}, "*")`，不读取/发送任何邮件内容。
+- 气泡 iframe 改为 `sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"`（仍无 `allow-same-origin`），使文档内可运行一段**常量脚本** `html_sanitize::FRAME_SCRIPT`：① 读取 `documentElement/body.scrollHeight`，经 `ResizeObserver`、`load`（含图片）、`resize` 节流后 `parent.postMessage({source:"mailthread-frame", type:"height", height}, "*")`；② 捕获 `click`（排除链接/按钮/输入/媒体等控件、滚动条区域、修饰键、已有选中文字；260ms 防抖并在 `dblclick` 或 `mousedown.detail>1` 时取消）后发 `{type:"expand"}`；③ `keydown` 的 Escape 发 `{type:"escape"}`。脚本不读取/发送任何邮件正文或表单数据，也不发起网络请求。
 - `sanitize_document` 在 `</body>` 前注入该脚本，且文档 `<meta http-equiv="Content-Security-Policy">` 的 `script-src` 只写 `'sha256-<Base64>'`（由 `frame_script_sha256()` 对脚本常量计算）；`src-tauri/tauri.conf.json` 的应用级 CSP `script-src` 登记同一哈希（srcdoc iframe 继承父页面策略）。单元测试 `frame_script_is_fixed_and_registered_in_tauri_csp` 校验两处一致，并证实邮件内的 `<script>` 与 `onclick` 仍被剥离。
-- 前端 `MessageBubble` 监听 `window.message`：仅接受 `event.source === iframe.contentWindow`、来源标记匹配且 `height` 为有限数字的消息，夹取到 `[120, 520] + 3px` 后设置 iframe 高度；首次以 240px 兜底。iframe 不再覆盖透明按钮，可直接滚动/选字/点击链接（外链仍走系统浏览器）；「全屏查看」入口移到气泡头部图标。
+- 前端 `MessageBubble` 监听 `window.message`：仅接受来自本气泡 iframe 或全屏层 iframe 的消息；`height`（仅气泡）夹取到 `[120, 520] + 3px` 后设置 iframe 高度（首次以 240px 兜底）；`expand`（仅气泡）打开全屏阅读层；`escape`（两者）关闭全屏阅读层（焦点在 iframe 内时 Esc 也能关闭）。iframe 不再覆盖透明层，可直接滚动/选字/点击链接（外链仍走系统浏览器）；同时在气泡内右上角悬浮主色胶囊按钮 `.bubble-zoom-btn`（`⤢ 放大查看`，`position:absolute; top/right:10px; z-index:3`）作为显式入口，气泡头部只保留 `ⓘ` 安全提示。
 - 夜间柔化（设置 `html_night_soften`，默认关）：仅当 `data-theme=dark` 且开关开启时，前端向文档 `</head>` 前注入样式 `html{background:#12151c!important} body{filter:invert(1) hue-rotate(180deg);background:#fff} img,video,picture,canvas{filter:invert(1) hue-rotate(180deg)}`（滤镜放在 body 上，避免 root 滤镜破坏背景填充；媒体二次反色保持原色）。
 
 ### 9.2 对话视图
