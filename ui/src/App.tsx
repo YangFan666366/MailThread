@@ -556,7 +556,7 @@ export default function App() {
         // 删除临时草稿失败不阻断展开编辑器
       }
     }
-    setCompose({ open: true, prefill, replyTo, draft: null, initialBody: body });
+    setCompose({ open: true, prefill, replyTo, draft: null, initialBody: body.trim() ? body : null });
   };
 
   // ---------------- 对话视图操作 ----------------
@@ -1142,7 +1142,7 @@ export default function App() {
           <div className="brand">
             <span className="brand-mark">✉</span>
             <span className="brand-name">对话式邮箱</span>
-            <span className="stage-pill">0.4.0 测试版</span>
+            <span className="stage-pill">0.4.1 测试版</span>
           </div>
           <div className="layout-toggles" role="group" aria-label="面板显示">
             <button

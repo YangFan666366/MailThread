@@ -19,6 +19,9 @@ const FOLDER_LABEL: Record<string, string> = {
 const FRAME_MIN_H = 120;
 const FRAME_MAX_H = 520;
 const FRAME_FALLBACK_H = 240;
+/** 就地回复输入框高度：最小 2 行；未手动拖动时随内容自动增高，最高 160px（超出框内滚动） */
+const INLINE_MIN_H = 46;
+const INLINE_AUTO_MAX_H = 160;
 const SECURITY_NOTE =
   "HTML 正文经白名单清洗（去除脚本与危险链接），在无同源权限的沙箱 iframe 中渲染；远程图片默认不加载。";
 
@@ -491,6 +494,87 @@ export function ConversationView({
   inlineRef.current = { inline, draftId: inlineDraftId };
   const lastInlineSaved = useRef("");
   const inlineBusy = inlineSending || inlinePending !== null;
+  // 就地回复框高度：null = 随内容自动增高（46–160px）；数字 = 用户拖上边框设下的固定高度（超出框内滚动）
+  const [inlineManualH, setInlineManualH] = useState<number | null>(null);
+  const [resizingInline, setResizingInline] = useState(false);
+  const inlineTaRef = useRef<HTMLTextAreaElement | null>(null);
+  const inlineReplyRef = useRef<HTMLDivElement | null>(null);
+  const inlineDragRef = useRef<{ startY: number; startH: number; maxH: number } | null>(null);
+
+  // 自动增高：仅在未手动拖动时生效；手动高度由下方拖拽逻辑控制
+  useEffect(() => {
+    const el = inlineTaRef.current;
+    if (!el) return;
+    if (inlineManualH != null) {
+      el.style.height = `${inlineManualH}px`;
+      return;
+    }
+    el.style.height = "auto";
+    const border = el.offsetHeight - el.clientHeight;
+    const need = Math.ceil(el.scrollHeight + border);
+    const h = Math.min(INLINE_AUTO_MAX_H, Math.max(INLINE_MIN_H, need));
+    el.style.height = `${h}px`;
+  }, [inline.text, inlineManualH, detail?.id, replyTarget?.index]);
+
+  // 窗口尺寸变化时，把已固定的高度重新夹取到「对话列高度的 50%」以内
+  useEffect(() => {
+    if (inlineManualH == null) return;
+    const onResize = () => {
+      const el = inlineTaRef.current;
+      const reply = inlineReplyRef.current;
+      const col = reply?.closest(".conv-col") as HTMLElement | null;
+      if (!el || !reply || !col) return;
+      const overhead = reply.getBoundingClientRect().height - el.getBoundingClientRect().height;
+      const maxH = Math.max(INLINE_MIN_H, Math.floor(col.getBoundingClientRect().height * 0.5 - overhead));
+      setInlineManualH((v) => (v == null ? v : Math.min(v, maxH)));
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [inlineManualH]);
+
+  // 拖动上边框调整高度期间：整页光标保持上下箭头并禁止选中文字
+  useEffect(() => {
+    if (!resizingInline) return;
+    document.body.classList.add("inline-resizing");
+    return () => document.body.classList.remove("inline-resizing");
+  }, [resizingInline]);
+
+  const onInlineResizeDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    const el = inlineTaRef.current;
+    const reply = inlineReplyRef.current;
+    const col = reply?.closest(".conv-col") as HTMLElement | null;
+    if (!el || !reply || !col) return;
+    e.preventDefault();
+    const overhead = reply.getBoundingClientRect().height - el.getBoundingClientRect().height;
+    const maxH = Math.max(INLINE_MIN_H, Math.floor(col.getBoundingClientRect().height * 0.5 - overhead));
+    inlineDragRef.current = { startY: e.clientY, startH: el.getBoundingClientRect().height, maxH };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // 指针捕获失败不影响拖动（仍会收到冒泡事件）
+    }
+    setResizingInline(true);
+  };
+
+  const onInlineResizeMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = inlineDragRef.current;
+    if (!d) return;
+    // 向上拖（clientY 变小）→ 变高；向下拖 → 变矮
+    const next = Math.max(INLINE_MIN_H, Math.min(d.maxH, Math.round(d.startH + (d.startY - e.clientY))));
+    setInlineManualH(next);
+  };
+
+  const endInlineResize = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!inlineDragRef.current) return;
+    inlineDragRef.current = null;
+    setResizingInline(false);
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // 已释放则忽略
+    }
+  };
 
   // 切换对话 / 卸载前把未发送的就地回复保存为草稿，避免丢内容
   useEffect(() => {
@@ -522,6 +606,10 @@ export function ConversationView({
     setInlineErr(null);
     setInlineNote(null);
     lastInlineSaved.current = "";
+    // 切换对话后恢复自动高度
+    setInlineManualH(null);
+    setResizingInline(false);
+    inlineDragRef.current = null;
   }, [detail?.id]);
 
   // 未输入时回复对象跟随最新一封对方邮件
@@ -576,6 +664,7 @@ export function ConversationView({
       setInline({ text: "", replyTo: replyTarget?.index ?? null });
       setInlineDraftId(null);
       inlineRef.current.draftId = null;
+      setInlineManualH(null);
     } catch (e) {
       setInlineErr(String(e));
     } finally {
@@ -610,16 +699,19 @@ export function ConversationView({
 
   const expandToCompose = async () => {
     if (inlineBusy || !detail) return;
-    const text = inline.text.trim();
+    // 允许空内容直接打开完整编辑器：此时等价于点击气泡下的「回复」（默认签名/引用，不生成空草稿）
+    const raw = inline.text;
+    const text = raw.trim();
     const to = inline.replyTo ?? replyTarget?.index ?? null;
-    if (!text || to == null) return;
+    if (to == null) return;
     const dId = inlineDraftId;
-    lastInlineSaved.current = inline.text;
+    lastInlineSaved.current = raw;
     try {
       await onExpandReply(to, text, dId);
       setInline({ text: "", replyTo: replyTarget?.index ?? null });
       setInlineDraftId(null);
       inlineRef.current.draftId = null;
+      setInlineManualH(null);
     } catch (e) {
       setInlineErr(String(e));
     }
@@ -694,7 +786,29 @@ export function ConversationView({
       </div>
 
       {replyTarget && (
-        <div className="inline-reply" aria-label="就地回复">
+        <div
+          ref={inlineReplyRef}
+          className={`inline-reply ${resizingInline ? "resizing" : ""}`}
+          aria-label="就地回复"
+        >
+          <div
+            className="inline-resize"
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="拖动调整回复框高度，双击恢复自动高度"
+            title="按住向上或向下拖动，可调整回复框高度；双击恢复自动高度"
+            onPointerDown={onInlineResizeDown}
+            onPointerMove={onInlineResizeMove}
+            onPointerUp={endInlineResize}
+            onPointerCancel={endInlineResize}
+            onDoubleClick={() => {
+              inlineDragRef.current = null;
+              setResizingInline(false);
+              setInlineManualH(null);
+            }}
+          >
+            <span className="inline-resize-grip" aria-hidden="true" />
+          </div>
           {inlinePending !== null && (
             <div className="send-undo-bar" role="status" aria-live="polite">
               <span className="send-undo-text">
@@ -731,6 +845,7 @@ export function ConversationView({
             <span className="inline-hint">将自动附带引用原文 · 5 秒内可撤销</span>
           </div>
           <textarea
+            ref={inlineTaRef}
             className="inline-input"
             rows={2}
             value={inline.text}
@@ -757,8 +872,8 @@ export function ConversationView({
                 type="button"
                 className="btn btn-sm btn-subtle"
                 onClick={() => void expandToCompose()}
-                disabled={inlineBusy || !inline.text.trim()}
-                title="带上已输入的内容打开完整编辑器（可加附件、抄送、切换发件账号）"
+                disabled={inlineBusy}
+                title="打开完整编辑器（已输入的内容会带过去；没有输入也可直接打开）"
               >
                 展开完整编辑器
               </button>
